@@ -3628,6 +3628,25 @@ export class Agent {
   }
 
   private async maybeRequestProgress(): Promise<void> {
+    /**
+     * Never while the operator has a question on screen (#278).
+     *
+     * "ask_operator 中にharnessメッセージが来る" — MEASURED: a parked agent received EIGHT progress requests, each one a `[harness] …`
+     * prompt pushed into its history for a turn the operator had not answered. The clock and the activity counter keep running while the
+     * loop is suspended on the question, so nothing here stops it: the only correct answer is that a parked agent has no progress to
+     * report and cannot act on a request to report it.
+     *
+     * `awaitingUser` is the flag the round-complete path already uses for the same reason.
+     */
+    /**
+     * A parked question suppresses this, and `pendingQuestionId` is the durable half of that state.
+     *
+     * `awaitingUser` is a boolean that `start()` clears — and a round CAN be started while a question is on screen (a queued prompt, a
+     * background job finishing, the operator typing without answering). The reported symptom is exactly that window: a `[harness] …`
+     * prompt pushed into the history of an agent whose question nobody had answered yet. The question's own id is not cleared by any of
+     * those paths, so it is the signal to trust.
+     */
+    if (this.awaitingUser || this.pendingQuestionId) return;
     const elapsedOk = Date.now() - this.lastProgressAt >= (this.opts.progressIntervalMs ?? 0);
     const activityOk =
       this.activityChars >= (this.opts.progressMinChars ?? 0) ||
@@ -3659,6 +3678,30 @@ export class Agent {
       progressEcho: true,
     });
      let reported = calls.some((c) => c.function.name === "report_progress");
+     /**
+      * A question asked inside a progress turn must PARK, not be answered "not run" (#278).
+      *
+      * MEASURED: `ask_operator` was called during one of these turns, the loop answered it with "not run — this turn was a progress
+      * request", and the agent carried on — so the operator never saw the question, the agent repeated it, and eight `[harness]` prompts
+      * piled up in the history ("ask_operator 中にharnessメッセージが来る"). A progress request is an interruption the harness makes; a
+      * question is the agent's and it outranks one.
+      *
+      * The turn ends here: the question event is written, `awaitingUser` is set so anything else that wants to speak stays quiet, and the
+      * round gives up its remaining turns until the operator answers.
+      */
+     const asked = calls.find((c) => c.function.name === "ask_operator" || c.function.name === "ask_user");
+     if (asked) {
+      /**
+       * The handler throws `WaitForUser` after parking, which is how the main loop ends a turn — caught here so the progress pass returns
+       * instead of the round unwinding through an error path.
+       */
+      try {
+        await this.metaHandlers.ask_operator(asked as never, res.message);
+      } catch (err) {
+        if ((err as Error).name !== "WaitForUser") throw err;
+      }
+      return;
+     }
      for (const call of calls) {
       if (call.function.name === "report_progress") {
         await this.recordProgress(call.function.arguments);
