@@ -1042,6 +1042,32 @@ export class Agent {
     await this.loadSessionState();
   }
 
+  /**
+   * Point `currentBranch` at the branch the LOG ends on, before writing from outside a turn.
+   *
+   * A booted agent's branch is the default `"br0"` and only `restoreFromLog()` replaces it, which the boot postpones on
+   * purpose. So an operator action taken before the session is opened — setting the goal, applying a model — wrote to
+   * `br0`, and on a large session `br0` is a ROOT: `EventLog.load()` reads only the last 512KB, so the append got
+   * `parent: null` and started a SECOND chain. `restoreFromLog()` then rebuilt the conversation from that root, and MEASURED
+   * on the operator's own session 119,621 events of history became unreachable while everything was still on disk and
+   * nothing logged a loss (90000: 360k → 30k tokens, no compaction event).
+   *
+   * Idempotent and cheap once the tip is known: it only reads the log when the branch has no tip to continue from, which
+   * is exactly the "never loaded" case.
+   */
+  private async adoptLogBranch(): Promise<void> {
+    /**
+     * The branch map and the tip only exist after `load()` read the log's tail, and the boot deliberately does not do that —
+     * so this is where the read actually happens, once.
+     */
+    await this.log.ensureLoaded();
+    if (this.log.lastEventId(this.currentBranch) !== null) return;
+    const tip = this.log.tipEvent();
+    if (tip === null) return;
+    this.currentBranch = tip.branch;
+    this.log.seedBranch(tip.branch, tip.id);
+  }
+
   private async answerUnansweredRestoredCalls(): Promise<void> {
     const seen = new Set<string>();
     for (const ev of await readEvents(this.log.filePath)) {
@@ -1516,6 +1542,7 @@ export class Agent {
   }
 
   async setGoal(text: string): Promise<void> {
+    await this.adoptLogBranch();
     this.goal = { text, status: "active", updatedAt: new Date().toISOString() };
     this.consecutiveAuditRejects = 0;
     this.auditUnavailableStreak = 0;
@@ -1527,6 +1554,7 @@ export class Agent {
   }
 
   async setTodo(text: string, by = "human"): Promise<void> {
+    await this.adoptLogBranch();
     this.todo = text;
     await fs.writeFile(this.todoFile, text, "utf8");
     await this.log.append("todo", this.currentSession, this.currentBranch, { event: "set", by });
@@ -1536,6 +1564,7 @@ export class Agent {
     updates: { item: string; done?: boolean; action?: "done" | "reopen" | "add" | "remove" }[],
     by = "agent",
   ): Promise<string> {
+    await this.adoptLogBranch();
     const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
     const lines = this.todo.split("\n");
     let matched = 0;
@@ -1640,6 +1669,7 @@ export class Agent {
     status: GoalState["status"],
     by: "operator" | "auditor" | "agent",
   ): Promise<void> {
+    await this.adoptLogBranch();
     this.goal = { ...this.goal, status, updatedAt: new Date().toISOString() };
     await this.writeGoalFile();
     await this.log.append("goal", this.currentSession, this.currentBranch, {
@@ -1650,6 +1680,7 @@ export class Agent {
   }
 
   async setGoalVerify(verify: string): Promise<void> {
+    await this.adoptLogBranch();
     this.goal = { ...this.goal, verify, updatedAt: new Date().toISOString() };
     await this.writeGoalFile();
     await this.log.append("goal", this.currentSession, this.currentBranch, {
@@ -1659,6 +1690,7 @@ export class Agent {
   }
 
   async setGoalAudit(verdict: "approved" | "changes-required", feedback: string): Promise<void> {
+    await this.adoptLogBranch();
     this.goal = {
       ...this.goal,
       updatedAt: new Date().toISOString(),
@@ -2729,6 +2761,7 @@ export class Agent {
       return "next";
     },
     record_decision: async (call, _m) => {
+      await this.adoptLogBranch();
       const a = safeParse(call.function.arguments);
       const decision = String(a.decision ?? "").trim().slice(0, 500);
       const rationale = String(a.rationale ?? "").trim().slice(0, 2000);

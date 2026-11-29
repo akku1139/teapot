@@ -121,6 +121,8 @@ export class EventLog {
   private seq = 0;
   private chain: Promise<void> = Promise.resolve();
   private lastByBranch = new Map<string, string>();
+  /** the last event in the FILE, whatever branch wrote it — the point an append has to continue from */
+  private tip: { id: string; branch: string } | null = null;
   onEvent: ((e: TeapotEvent) => void) | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
@@ -183,7 +185,10 @@ export class EventLog {
         try {
           // only the sequence and the branch chain matter here — the event is not retained, so it is not decorated
           const e = JSON.parse(line) as LogEvent;
-          if (typeof e.seq === "number" && e.seq > this.seq) this.seq = e.seq;
+          if (typeof e.seq === "number" && e.seq > this.seq) {
+            this.seq = e.seq;
+            this.tip = { id: eventId(e.seq), branch: e.branch };
+          }
           this.lastByBranch.set(e.branch, eventId(e.seq));
         } catch {
         }
@@ -275,6 +280,7 @@ export class EventLog {
       data,
     };
     this.lastByBranch.set(branch, evt.id);
+    this.tip = { id: evt.id, branch };
     let written = false;
     const p = new Promise<TeapotEvent>((resolve, reject) => {
       this.chain = this.chain.then(() => {
@@ -309,6 +315,18 @@ export class EventLog {
 
   lastEventId(branch: string): string | null {
     return this.lastByBranch.get(branch) ?? null;
+  }
+
+  /**
+   * The event the log ENDS on, and the branch that wrote it.
+   *
+   * `lastEventId(branch)` answers "where does this branch stop", which is the right question for a fork and the wrong one
+   * for a write whose branch may be stale — an agent booted without reading its session still carries the default `br0`, and
+   * `br0` is a root, so appending there starts a SECOND chain. This is what an append has to continue from, and it comes from
+   * the same tail read `load()` already does.
+   */
+  tipEvent(): { id: string; branch: string } | null {
+    return this.tip;
   }
 
   seedBranch(branch: string, parentEventId: string | null): void {
