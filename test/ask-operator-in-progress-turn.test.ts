@@ -97,12 +97,18 @@ test("ask_operator during a progress turn parks the agent instead of being dropp
         `at most one in-flight harness prompt may follow the question, got ${naggedAfter.length}: ` +
           JSON.stringify(naggedAfter.map((e) => String((e.data as { text?: string }).text ?? "").slice(0, 60))),
       );
-      // and NOTHING is added once the park is established: the last event of the round is not a harness prompt
-      const last = events.at(-1)!;
-      assert.ok(
-        !(last.type === "prompt" && String((last.data as { source?: string }).source ?? "") === "harness"),
-        "the round must not keep talking to a parked agent",
-      );
+      /**
+       * …and it does not GROW. "the last event is not a harness prompt" was the first version of this and it is a race: the in-flight write is
+       * appended asynchronously, so whether it has landed when the assertion runs depends on the machine. MEASURED — it passed locally and
+       * failed in `test:portable` on the same commit.
+       *
+       * The durable statement is that the count stops changing: a parked agent is not spoken to again, which is exactly what was reported
+       * (eight of them accumulating). Re-read after a settle and compare.
+       */
+      const before = events.filter((e) => e.type === "prompt").length;
+      await new Promise((r) => setTimeout(r, 150));
+      const after = (await readEvents(`${sd}/chat.jsonl`)).filter((e) => e.type === "prompt").length;
+      assert.equal(after, before, "the round must not keep talking to a parked agent: the prompt count grew after the park");
     } finally {
       await agent.dispose();
     }
