@@ -116,3 +116,38 @@ test("the write lands on the branch the log ends on, not on the default one", as
     assert.ok(written.parent, "and it must have a parent: a root is what made the history unreachable");
   });
 });
+
+test("the model-changed note lands on the log's branch — the write that was actually measured", async () => {
+  /**
+   * The measured trigger, not an analogous one: `e119622 br0 system_note {event:"model-changed"} parent: null` is what severed
+   * the operator's session, and it came from `Master` writing through `agent.log.append(…, agent.currentBranch)`.
+   *
+   * The note now goes through `agent.recordNote()`, which adopts the branch first — so this asserts the OWNER, not a copy of
+   * the boot, because a fixture that drives three Masters to prove it took 68s and still could not reach the state.
+   */
+  await useTempDirs(["nr-m-ws-", "nr-m-sd-"], async ([ws, sd]) => {
+    const a = mk(ws!, sd!);
+    await a.init();
+    a.enqueuePrompt("Q1", "user");
+    a.start("t");
+    await a.settled();
+    await a.fork();
+    const forkedBranch = a.currentBranch;
+    for (let i = 0; i < 7000; i++)
+      await a.log.append("usage", a.currentSession, a.currentBranch, { inputTokens: 0, outputTokens: 0 });
+    await a.dispose();
+
+    const b = mk(ws!, sd!);
+    await b.init();
+    assert.equal(b.currentBranch, "br0", "precondition: a booted agent carries the default branch");
+    await b.recordNote({ event: "model-changed", provider: "p", model: "m2" });
+    await b.dispose();
+
+    const { readEvents } = await import("../src/log/events.ts");
+    const events = await readEvents(`${sd}/chat.jsonl`);
+    const note = events.find((e) => (e.data as { event?: string }).event === "model-changed")!;
+    assert.ok(note, "precondition: the note reached the log");
+    assert.equal(note.branch, forkedBranch, "the note must continue the log's own branch, not start a second chain");
+    assert.ok(note.parent, "and it must have a parent — `parent: null` is the second root that orphaned the history");
+  });
+});

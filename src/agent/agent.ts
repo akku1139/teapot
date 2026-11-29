@@ -1068,6 +1068,19 @@ export class Agent {
     this.log.seedBranch(tip.branch, tip.id);
   }
 
+  /**
+   * Write a note to this agent's log from OUTSIDE a turn — `Master` does it when a model is applied.
+   *
+   * The branch is adopted first, and that is the whole point of the method existing: a caller that reaches for
+   * `agent.log.append(…, agent.currentBranch)` is writing to whatever branch the agent happens to carry, which on a session
+   * that was never loaded is the default `br0` — a new root. MEASURED as the loss of 119,621 events. One owner means the
+   * next external writer cannot repeat it, and no test has to remember to check them one by one.
+   */
+  async recordNote(data: { event: string } & Record<string, unknown>): Promise<void> {
+    await this.adoptLogBranch();
+    await this.log.append("system_note", this.currentSession, this.currentBranch, data);
+  }
+
   private async answerUnansweredRestoredCalls(): Promise<void> {
     const seen = new Set<string>();
     for (const ev of await readEvents(this.log.filePath)) {

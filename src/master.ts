@@ -1805,7 +1805,7 @@ if (active().length === 0) wake();
      * been quietly replaced. `reasoningEffort` here is what the next request will actually carry (absent means "the provider decides").
      */
     const effectiveEffort = agent.effectiveReasoningEffort();
-    void agent.log.append("system_note", agent.currentSession, agent.currentBranch, {
+    void agent.recordNote({
       event: "model-changed",
       provider: effectiveProvider,
       model: llm.model,
