@@ -252,10 +252,17 @@ export function ToolRow(props: { e: Ev; prev?: Ev | undefined; res?: () => Ev | 
           : null;
         body = (
           <>
-            {isBg ? (
+            {/**
+              * The note is for a job that IS one — not for a command that asked for `background` and then finished inside the
+              * startup window.
+              *
+              * The condition used to be `isBg`, i.e. the ARGUMENT. A command that exited during collection is reported by the
+              * server as a finished command with no id at all (no handle to read, nothing to kill), so the row rendered
+              * `bash_output(job_id="?")` — a call that can only fail — under a heading claiming it "runs in background".
+              */}
+            {isBg && bgJob ? (
               <div class="meta bgjob-note">
-                runs in background — poll with <b>bash_output(job_id=&quot;{bgJob || "?"}&quot;)</b>
-                {bgJob ? <> · kill with <b>action="kill"</b></> : null}
+                runs in background — poll with <b>bash_output(job_id=&quot;{bgJob}&quot;)</b> · kill with <b>action="kill"</b>
               </div>
             ) : null}
             {}

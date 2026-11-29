@@ -4825,6 +4825,61 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
     process.exit(1);
   }
   console.log("deep render ok: a row header shrinks its label and keeps its dim tail whole (#rowhead)");
+
+/**
+ * A command that asked for `background` and then FINISHED inside the startup window is not a background job.
+ *
+ * The note used to be gated on the ARGUMENT (`isBg`), so this row rendered `runs in background — poll with
+ * bash_output(job_id="?")` — a call that can only fail — even though the server's own result says "it is not a background job — there is
+ * nothing to wait for or to stop" and carries no id at all, because a finished command needs no handle.
+ */
+{
+  const sock = appSocket();
+  sock?.onmessage?.({
+    data: JSON.stringify({
+      kind: "event",
+      agentId: AGENT.id,
+      event: {
+        agent: AGENT.id, id: "e-bgfin", session: AGENT.session,
+        seq: 9600, ts: "2026-01-01T11:30:00Z", branch: "br0", parent: null, type: "tool_call",
+        data: { callId: "c-bgfin", name: "bash", args: { command: "echo quick", background: true } },
+      },
+    }),
+  });
+  sock?.onmessage?.({
+    data: JSON.stringify({
+      kind: "event",
+      agentId: AGENT.id,
+      event: {
+        agent: AGENT.id, id: "e-bgfin2", session: AGENT.session,
+        seq: 9601, ts: "2026-01-01T11:30:01Z", branch: "br0", parent: "e-bgfin", type: "tool_result",
+        data: {
+          callId: "c-bgfin", name: "bash", ok: true, durationMs: 90,
+          result:
+            "the command finished inside 0s (exit 0), so it is not a background job — there is nothing to wait for or to stop.\nOutput:\nquick",
+        },
+      },
+    }),
+  });
+  for (let i = 0; i < 30; i++) await new Promise((r) => requestAnimationFrame(() => r(null)));
+  const row = [...w.document.querySelectorAll(".feed .embed")].find((n) => (n.textContent ?? "").includes("echo quick"));
+  if (!row) {
+    console.error("#bgfinished check: the row did not render — the fixture no longer reaches the state");
+    process.exit(1);
+  }
+  if (/job_id="\?"/.test(row.textContent ?? "")) {
+    console.error(
+      `#bgfinished REGRESSION: a finished command still offers bash_output(job_id="?") — a call that can only fail: ` +
+        JSON.stringify((row.textContent ?? "").slice(0, 160)),
+    );
+    process.exit(1);
+  }
+  if (/runs in background/i.test(row.textContent ?? "")) {
+    console.error("#bgfinished REGRESSION: a finished command claims it runs in the background");
+    process.exit(1);
+  }
+  console.log("deep render ok: a background command that already finished offers no job handle (#bgfinished)");
+}
 }
 
 /**
