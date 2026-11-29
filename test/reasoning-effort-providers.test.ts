@@ -81,9 +81,23 @@ test("a catalogue that INCLUDES the parameter keeps working (OpenRouter)", () =>
   assert.deepEqual(effortForRequest(or), { reasoning_effort: "high" });
 });
 
-test("an invalid or absent level is never sent, whatever the endpoint is (#47)", () => {
+test("an ABSENT level is never sent, whatever the endpoint is (#47)", () => {
   assert.deepEqual(effortForRequest({ ...COMMANDCODE, reasoningEffort: "" }), {});
-  assert.deepEqual(effortForRequest({ ...COMMANDCODE, reasoningEffort: "ultra" }), {});
+  // `COMMANDCODE` spreads `base`, which SETS an effort — so "absent" has to be built, not implied
+  assert.deepEqual(effortForRequest({ baseUrl: COMMANDCODE.baseUrl, apiKey: "k", model: "m" }), {});
+});
+
+test("a level this build does not recognise is SENT — the vocabulary is upstream's (#274)", () => {
+  /**
+   * This assertion used to be the opposite: `reasoningEffort: "ultra"` produced `{}`, i.e. the harness quietly replaced the operator's
+   * choice with the provider's default. That is the bug #274 reported from the UI side ("`max` にしたのに provider default に戻った"),
+   * and a local whitelist can only ever fail in this direction — it rejects a value the provider would have accepted.
+   *
+   * A provider that genuinely refuses one is handled where the refusal is visible: `isEffortUnsupported` recognises it and the retry
+   * drops the field (#150/#47).
+   */
+  assert.deepEqual(effortForRequest({ ...COMMANDCODE, reasoningEffort: "ultra" }), { reasoning_effort: "ultra" });
+  assert.deepEqual(effortForRequest({ ...COMMANDCODE, reasoningEffort: "max" }), { reasoning_effort: "max" });
 });
 
 /* ---------- offering the control ---------- */

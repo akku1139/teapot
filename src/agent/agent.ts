@@ -2056,6 +2056,16 @@ export class Agent {
    *
    * `idle` + live is the other case, the display translation of "alive but not producing".
    */
+  /**
+   * The effort the NEXT request will carry — what the panel should show after "apply".
+   *
+   * `undefined` is a real answer ("the provider decides") and differs from "" only in that the wire carries no field at all. What it must
+   * never be is a stale copy: #274 was an operator choosing one level while the request carried another, with nothing to look at.
+   */
+  effectiveReasoningEffort(): string | undefined {
+    return this.opts.reasoningEffort || undefined;
+  }
+
   private shownStatus(s: AgentStatus = this.status): AgentStatus {
     if (s === "error" && this.retrySleeping) return "waiting";
     return s === "idle" && this.isLive() ? "waiting" : s;

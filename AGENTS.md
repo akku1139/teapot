@@ -731,6 +731,12 @@ out with only five unresolved names because everything it called had already mov
   skipped at boot. `purgeAgent` is the only destructive one and deletes both.
   - Anything that "removes" a row from a config list should ask which of these three the
     operator means. A default that is destructive is the one nobody forgives.
+- **A compaction must not depend on the TAIL fitting the keep window.** `maybeCompact` walks back from the end keeping messages
+  that fit in `KEEP_RECENT_TOKENS` (15k) and cuts before them; ONE message larger than that ends the walk immediately, leaving
+  nothing to cut, so the pass did nothing — a 60KB tool result (`maxOutputBytes`, an ordinary `bash`/`read_file` output) is
+  ~15k tokens. Both the manual and the automatic path were dead, so context grew past its budget with compaction never firing
+  (#288). What needs shrinking is the past, not the message the model is working from: keep the tail, compact before it.
+
 - Compaction is ordered by **cost, not by which mechanism is best**: clip re-issuable
   tool output (free, no history rewritten) → only if that is not enough, summarize →
   only if the summarize fails, truncate. `maybePrune()` used to run unconditionally at

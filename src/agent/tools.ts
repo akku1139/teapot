@@ -2133,8 +2133,8 @@ export const TOOLS: ToolDef[] = [
           return {
             ok: false,
             result:
-              `reasoning_effort must be minimal|low|medium|high|xhigh (got "${effort}") — ` +
-              "omit it to use the configured default, then the parent's effort",
+              `reasoning_effort ${JSON.stringify(effort)} is not a usable token — pass one of the values the model publishes ` +
+              "(see search_tools / the model list), or omit it to use the configured default, then the parent's effort",
           };
         const r = await sa.spawn({
           task,

@@ -94,7 +94,14 @@ import {
 
 declare const __APP_VERSION__: string;
 
-const REASONING_EFFORT_OPTIONS = ["minimal", "low", "medium", "high"] as const;
+/**
+ * The fallback list, shown only when the model advertises nothing.
+ *
+ * It is a FALLBACK, not a vocabulary: `sel().effortOptions` (from the model catalogue) wins when it exists, which is what let the UI offer
+ * `max` while the backend refused it (#274). Kept as a plausible default so the control is not empty for a model the catalogue has never
+ * heard of.
+ */
+const REASONING_EFFORT_OPTIONS = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
 const NARROW_PX = 1100;
 

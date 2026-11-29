@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import { providerHeaders } from "./provider-headers.ts";
+import { EFFORT_LADDER as MODEL_EFFORTS } from "../model-meta.ts";
 
 export { providerHeaders };
 import { isRateLimitStatus, nextKey, type KeyPoolState } from "./key-pool.ts";
@@ -69,16 +70,31 @@ export function rotateKey(cfg: LlmConfig): LlmConfig | null {
   return { ...cfg, apiKey: next };
 }
 
+/**
+ * Send the configured effort, whatever it is called.
+ *
+ * There is no local vocabulary to check it against any more — `max`, `xhigh` and anything else a provider publishes goes out as-is, which
+ * is the whole point of reading the catalogue instead of hardcoding it (#274). Two things are still decided here, and a third is not:
+ *
+ *   - the PROVIDER must advertise `reasoning_effort` at all, or the field is left off (a strict server rejects an unknown parameter);
+ *   - a model that supports a SUBSET gets a neighbour from `clampEffort` — asking a low|medium|high model for `max` should land on
+ *     `high`, not fail;
+ *   - what is NOT decided is whether the value is "real": an unrecognised token is sent untouched, because guessing here is how the
+ *     original bug produced a silent provider default.
+ */
 export function effortForRequest(
   cfg: LlmConfig,
   supported: string[] | undefined = cfg.supportedParameters,
 ): { reasoning_effort?: Effort } {
   const e = cfg.reasoningEffort;
-  if (!e || !(REASONING_EFFORTS as readonly string[]).includes(e)) return {};
+  if (!e) return {};
   if (supported && !supported.includes("reasoning_effort")) return {};
-  const clamped = clampEffort(e, cfg.supportedEfforts);
-  if (!(EFFORT_LADDER as readonly string[]).includes(clamped)) return {};
-  return { reasoning_effort: clamped as Effort };
+  /**
+   * The SDK declares its own closed union for this field, so a value from the model catalogue (`xhigh`, `max`, anything a provider invents)
+   * cannot be expressed in its types — and passing a wider string silently changes which overload `create()` matches, which is where the
+   * streaming union came from. The declared type is the SDK's business; what goes on the wire is the catalogue's value, unchanged.
+   */
+  return { reasoning_effort: clampEffort(e, cfg.supportedEfforts) as Effort };
 }
 
 export function isEffortUnsupported(err: unknown): boolean {
@@ -106,16 +122,38 @@ export function cacheControlForRequest(cfg: LlmConfig): { prompt_cache_retention
   return { prompt_cache_retention: "24h" };
 }
 
-const REASONING_EFFORTS = ["minimal", "low", "medium", "high"] as const;
-type Effort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+/**
+ * ONE list, imported — not a fourth copy.
+ *
+ * This file used to carry its own two tables: a 4-value `REASONING_EFFORTS` (the gate) and a 7-value ladder (the clamp). The gate ran
+ * FIRST, so `max` and `xhigh` were rejected before the clamp that knew about them could help — and a model advertising `max` got the
+ * provider's default instead (#274). The ladder lives in `model-meta.ts` with the catalogue that defines it; this alias exists only to
+ * keep the request builder's own type name.
+ */
+/**
+ * The SDK's own union for the field — `'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | null`.
+ *
+ * MEASURED: this SDK (7.x) already knows `xhigh` and `max`, so the values #274 reported as rejected were rejected by THIS REPO's
+ * four-value whitelist, not by the client. Typing the request field with the SDK's union keeps the call unambiguous; a catalogue value it
+ * does not know is still sent (see `effortForRequest`), because the wire is wider than these types.
+ */
+type Effort = NonNullable<OpenAI.Chat.Completions.ChatCompletionCreateParams["reasoning_effort"]>;
 
-const EFFORT_LADDER = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+/** the comparison ladder `clampEffort` walks; NOT a whitelist — a value outside it is passed through untouched */
+const EFFORT_LADDER = MODEL_EFFORTS;
 
+/**
+ * Bring a requested effort onto what the model supports — or leave it ALONE.
+ *
+ * The last line is the contract: a value the model's own list does not mention and this ladder has never heard of is passed through
+ * untouched. Tempering it would be the original bug in a new place — the operator asks for something the provider publishes, and the
+ * harness sends something else (or nothing) while reporting success.
+ */
 export function clampEffort(requested: string, supported: readonly string[] | undefined): string {
   if (!requested || !supported?.length) return requested;
   const norm = supported.map((s) => String(s).toLowerCase());
-  if (norm.includes(requested)) return requested;
-  const reqIdx = (EFFORT_LADDER as readonly string[]).indexOf(requested);
+  if (norm.includes(requested.toLowerCase())) return requested;
+  const reqIdx = (EFFORT_LADDER as readonly string[]).indexOf(requested.toLowerCase());
   if (reqIdx < 0) return requested; 
   const candidates = norm.filter((l) => l !== "none" && (EFFORT_LADDER as readonly string[]).includes(l));
   if (!candidates.length) return requested;

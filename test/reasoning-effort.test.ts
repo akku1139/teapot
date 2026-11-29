@@ -30,7 +30,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { effortForRequest, isOpenRouterEndpoint } from "../src/agent/llm.ts";
 import {
-  REASONING_EFFORTS,
   effortSupportedFor,
   effortsFrom,
   isReasoningEffort,
@@ -59,11 +58,16 @@ test("effort is sent when OpenRouter advertises support (#47)", () => {
   assert.deepEqual(effortForRequest(cfg()), { reasoning_effort: "high" });
 });
 
-test("every documented level is accepted (#47)", () => {
-  for (const e of REASONING_EFFORTS) {
+test("whatever level is configured is sent back unchanged (#47, #274)", () => {
+  /**
+   * This test used to iterate a local whitelist, which made it blind in the one direction that mattered: it could not fail for a value
+   * the whitelist did not contain, and those were exactly the values the UI offered (`xhigh`, `max`) and the backend silently dropped.
+   * The list is upstream's now, so the property is "round-trip", not "is in our table".
+   */
+  for (const e of ["none", "minimal", "low", "medium", "high", "xhigh", "max", "turbo", "low/medium"]) {
     assert.deepEqual(effortForRequest(cfg({ reasoningEffort: e })), {
       reasoning_effort: e,
-    });
+    }, `${e} must survive the request builder`);
   }
 });
 
@@ -104,10 +108,19 @@ test("nothing is sent when no effort is chosen (#47)", () => {
   assert.deepEqual(effortForRequest(cfg({ reasoningEffort: "" })), {});
 });
 
-test("an unrecognised effort value is dropped, not forwarded (#47)", () => {
-  assert.deepEqual(effortForRequest(cfg({ reasoningEffort: "extreme" })), {});
-  assert.deepEqual(effortForRequest(cfg({ reasoningEffort: "HIGH" })), {});
-  assert.deepEqual(effortForRequest(cfg({ reasoningEffort: "3" })), {});
+test("an unrecognised effort value is FORWARDED — dropping it is what #274 reported", () => {
+  /**
+   * The old assertion was the bug: `{}` means the harness replaced the operator's choice with the provider's default, and the UI still
+   * said "applied". A value this build has never seen is upstream's to judge.
+   */
+  assert.deepEqual(effortForRequest(cfg({ reasoningEffort: "extreme" })), { reasoning_effort: "extreme" });
+  assert.deepEqual(effortForRequest(cfg({ reasoningEffort: "3" })), { reasoning_effort: "3" });
+  /**
+   * CASE is the one thing that is normalised, and it is not a vocabulary: a model advertising `HIGH` and an operator asking for `high` are
+   * describing one level, so the model's spelling wins (`clampEffort` returns the entry from ITS list).
+   */
+  const upper = cfg({ reasoningEffort: "HIGH", supportedEfforts: ["HIGH", "LOW"] });
+  assert.deepEqual(effortForRequest(upper), { reasoning_effort: "HIGH" });
 });
 
 /* ---------- the OpenRouter host check ---------- */
@@ -125,12 +138,17 @@ test("isOpenRouter matches openrouter.ai and its subdomains only (#47)", () => {
 
 /* ---------- validators / shared resolution ---------- */
 
-test("isReasoningEffort accepts only the documented levels (#47)", () => {
-  assert.equal(isReasoningEffort("minimal"), true);
-  assert.equal(isReasoningEffort("high"), true);
-  assert.equal(isReasoningEffort("nonexistent"), false);
-  assert.equal(isReasoningEffort(""), false);
-  assert.equal(isReasoningEffort(null), false);
+test("isReasoningEffort is HYGIENE, not a vocabulary (#274)", () => {
+  /**
+   * It used to return false for anything outside a four-value table, which is how a model publishing `max` ended up unusable. Now it
+   * answers only "is this a token an API could take": non-empty, short, no whitespace.
+   */
+  for (const v of ["minimal", "high", "max", "xhigh", "nonexistent", "low/medium", "HIGH"]) {
+    assert.equal(isReasoningEffort(v), true, v);
+  }
+  for (const v of ["", "two words", "x".repeat(40), null, undefined, 3]) {
+    assert.equal(isReasoningEffort(v), false, String(v));
+  }
 });
 
 test("effort support: models.dev says yes, no, or unknown (#47)", () => {

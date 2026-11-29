@@ -1752,7 +1752,16 @@ if (active().length === 0) wake();
     }
     const effortList = await fetchModelList(llm.baseUrl, llm.apiKey).catch(() => [] as ModelMeta[]);
     const meta = effortList.find((m) => m.id === (model || llm.model));
-    const effort = reasoningEffort !== undefined ? (isReasoningEffort(reasoningEffort) ? reasoningEffort : "") : undefined;
+    /**
+     * An invalid effort is REFUSED — the silent conversion to `""` is what made #274 invisible.
+     *
+     * The operator pressed apply, the panel said "applied", and the value had been replaced by the provider's default on the way through.
+     * A refusal is the only honest answer, and it names what was refused.
+     */
+    if (reasoningEffort !== undefined && reasoningEffort !== "" && !isReasoningEffort(reasoningEffort)) {
+      throw new Error(`reasoning effort ${JSON.stringify(reasoningEffort)} is not usable — pass a value the model publishes, or "" to clear it`);
+    }
+    const effort = reasoningEffort === undefined ? undefined : reasoningEffort === "" ? "" : reasoningEffort;
     if (effort !== undefined) {
       const cfgEntry = this.config.agents.find((a) => a.id === id);
       if (cfgEntry) cfgEntry.reasoningEffort = effort || undefined;
@@ -1789,12 +1798,24 @@ if (active().length === 0) wake();
       await agent.setModelPricing(list.find((m) => m.id === llm.model)?.pricing);
     } catch {  }
     this.saveConfig();
+    /**
+     * The EFFECTIVE values are returned and logged, not just the requested ones.
+     *
+     * #274 was invisible because the answer was a bare success: the operator could not tell a value that had been applied from one that had
+     * been quietly replaced. `reasoningEffort` here is what the next request will actually carry (absent means "the provider decides").
+     */
+    const effectiveEffort = agent.effectiveReasoningEffort();
     void agent.log.append("system_note", agent.currentSession, agent.currentBranch, {
       event: "model-changed",
       provider: effectiveProvider,
       model: llm.model,
+      ...(effectiveEffort !== undefined ? { reasoningEffort: effectiveEffort } : {}),
     });
-    return { provider: effectiveProvider, model: llm.model };
+    return {
+      provider: effectiveProvider,
+      model: llm.model,
+      ...(effectiveEffort !== undefined ? { reasoningEffort: effectiveEffort } : {}),
+    };
   }
 
   private tick(): void {

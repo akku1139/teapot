@@ -313,11 +313,33 @@ export function contextLengthFor(list: ModelMeta[], model: string): number | und
   return list.find((m) => m.id === model)?.contextLength;
 }
 
-export const REASONING_EFFORTS = ["minimal", "low", "medium", "high"] as const;
-export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+/**
+ * A reasoning effort is an OPAQUE STRING from upstream, and there is no local list of them.
+ *
+ * `xhigh` and `max` are published by real models (models.dev's `reasoning_options`), and the UI renders whatever a model advertises. A
+ * local whitelist stopped at `high`, so a request for `max` was silently turned into "" in `setAgentModel` and dropped again in
+ * `effortForRequest` — the panel said "applied" and the provider's default was used instead (#274).
+ *
+ * The delete is deliberate, not laziness: the catalogue is upstream truth, and enumerating it locally is a contract mismatch that can
+ * only ever be wrong in the same direction — rejecting a value the provider accepts. Whatever the model advertises travels through
+ * untouched; a model that supports only part of a ladder is handled by `clampEffort` (llm.ts) at request time, which reads
+ * `supportedEfforts` from that same catalogue.
+ *
+ * The ONE rule that stays is hygiene, not a vocabulary: an effort is a non-empty token with no whitespace (`low`, `xhigh`, `max`,
+ * `low/medium`… whatever the provider names it). Anything else is refused by the caller with a message, never converted to a default.
+ */
+export type ReasoningEffort = string;
+
+/**
+ * The OpenAI-family ORDERING, used only to pick a NEIGHBOUR when a model supports a subset.
+ *
+ * This is not a vocabulary: `clampEffort` passes an unknown value straight through, so a provider that invents a level still works. It
+ * exists so "ask for `max` on a model that offers low|medium|high" can land on `high` instead of failing.
+ */
+export const EFFORT_LADDER = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
 export function isReasoningEffort(v: unknown): v is ReasoningEffort {
-  return typeof v === "string" && (REASONING_EFFORTS as readonly string[]).includes(v);
+  return typeof v === "string" && v.length > 0 && v.length <= 32 && !/\s/.test(v);
 }
 
 /**
