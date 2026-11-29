@@ -37,6 +37,7 @@ import { compactHint, type CompactAnswer } from "./lib/compact-answer";
 import { mergeBgJobs } from "./lib/bg-jobs-merge";
 import { inputForPty } from "./lib/term-input";
 import { arrivesRead } from "./lib/notif-read";
+import { connLiveNow, connTitleNow, refreshNetwork, setSocketUp, wakeNeedsBanner, watchNetwork } from "./lib/conn";
 import {
   treeRowsOf,
   sidebarRowsOf,
@@ -2316,14 +2317,29 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
     })();
   }
 
-  const [connected, setConnected] = createSignal(false);
   let ws: WebSocket | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   onCleanup(() => ws?.close());
   let pendingRefresh = false;
   let onTabVisible: (() => void) | null = null;
-  document.addEventListener("visibilitychange", () => onTabVisible?.());
-  onCleanup(() => { onTabVisible = null; });
+  /**
+   * Did the socket close while the tab was hidden?
+   *
+   * It can die AND reconnect during a sleep, so by the time the tab is visible the connection state looks continuous and the
+   * close itself is the only evidence that it was not (#270).
+   */
+  let socketDroppedWhileHidden = false;
+  const onVisibility = () => {
+    if (document.visibilityState === "hidden") socketDroppedWhileHidden = false;
+    else onTabVisible?.();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  const stopNetworkWatch = watchNetwork();
+  onCleanup(() => {
+    onTabVisible = null;
+    document.removeEventListener("visibilitychange", onVisibility);
+    stopNetworkWatch();
+  });
   let firstConnect = true;
   let runFeedRefreshRef: (() => Promise<void>) | null = null;
 
@@ -2362,7 +2378,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
     const sock = new WebSocket(`${proto}${location.host}/api/ws${wsTokenQuery()}`);
     ws = sock;
     sock.onopen = () => {
-      setConnected(true);
+      setSocketUp(true);
       /**
        * The files panel subscribes through THIS socket (no socket of its own): the server watches only the workspaces somebody
        * is looking at, and this is where the subscription is (re)announced — a reconnect means the server forgot.
@@ -2380,7 +2396,12 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
       void catchUpAfterReconnect();
     };
     sock.onclose = () => {
-      setConnected(false);
+      setSocketUp(false);
+      /**
+       * A socket that closed while the tab was hidden is evidence no sample can recover: it can reconnect before the wake
+       * handler runs, so the connection looks continuous when it was not (#270).
+       */
+      if (document.visibilityState === "hidden") socketDroppedWhileHidden = true;
       bindFileWatchSocket(null);
       setTimeout(connectWs, 1500);
     };
@@ -2614,10 +2635,18 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
      * 出ない / セッション移動と同じ経路を通るようにしてどっちでも出るように" — #246). One helper, both paths.
      */
     const busyTimeline = (fn: () => Promise<void>) => {
+      /**
+       * The clear lands one frame AFTER the set, never in the same one.
+       *
+       * A catch-up that reads nothing from the server can finish inside the same tick as `setSwitchingFeed(true)`, and Solid
+       * then paints neither state — MEASURED in the bundle smoke, the banner never appeared at all, so a wake that genuinely
+       * needed to say "loading" said nothing.
+       */
       setSwitchingFeed(true);
-      void fn()
+      void Promise.resolve()
+        .then(fn)
         .catch(() => {})
-        .finally(() => setSwitchingFeed(false));
+        .finally(() => requestAnimationFrame(() => setSwitchingFeed(false)));
     };
     onTabVisible = () => {
       if (document.visibilityState !== "visible") return;
@@ -2625,18 +2654,36 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
       void loadTasks();
       const id = selected();
       if (!id) return;
+      /**
+       * A wake only earns the banner when the connection did not survive the time the tab was hidden (#270).
+       *
+       * Both paths do the same catch-up, and the banner is what distinguishes them for whoever is watching: a session switch
+       * must stay quiet, while a sleep recovery should say why the timeline may read stale (#246). `refreshNetwork()` runs
+       * FIRST because a resumed machine reports whatever was true before it slept until something asks it again.
+       */
+      const bannered = wakeNeedsBanner({ now: refreshNetwork(), dropped: socketDroppedWhileHidden });
+      socketDroppedWhileHidden = false;
+      /**
+       * The banner is for the WAKES THAT LOST THE CONNECTION, and for nothing else (#270).
+       *
+       * "タブ遷移したときにsleep復帰のハンドラが走るのでloadingでタイムラインがズレて結構気になる … `conn ok` が得られた時は
+       * スリープからの復帰ではないとして表示しないように" — a switch has nothing wrong with it, so announcing a load only
+       * shifts the rows under whoever is reading. It is also not a duration question: MEASURED in the bundle smoke, an
+       * ordinary catch-up here runs long past any delay worth using, so gating on time would have kept showing it.
+       */
+      const run = (fn: () => Promise<void>) => (bannered ? busyTimeline(fn) : void fn().catch(() => {}));
       if (pendingRefresh) {
         pendingRefresh = false;
-        busyTimeline(() => runFeedRefresh());
+        run(() => runFeedRefresh());
         return;
       }
       const cursor = events().at(-1)?.id;
       if (!cursor) {
         pendingRefresh = true;
-        busyTimeline(() => runFeedRefresh());
+        run(() => runFeedRefresh());
         return;
       }
-      busyTimeline(() => catchUpAfterReconnect());
+      run(() => catchUpAfterReconnect());
     };
   }
 
@@ -4124,7 +4171,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
           <div class="brand-row">
             <div class="brand">
               🫖 teapot <span class="version">v{__APP_VERSION__}</span>
-              <span class={"conn" + (connected() ? " ok" : "")} title={connected() ? "live (websocket)" : "reconnecting…"} />
+              <span class={"conn" + (connLiveNow() ? " ok" : "")} title={connTitleNow()} />
             </div>
           </div>
           <div class="metrics">

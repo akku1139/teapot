@@ -4691,13 +4691,15 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
 
 {
   /**
-   * Returning from sleep shows the same "loading timeline…" a session switch does (#246).
+   * A tab switch must not paint the sleep-recovery banner (#270), and a wake that lost the connection still must (#246).
    *
-   * "スリープから復帰したときのタイムラインロードで loading timeline... がでない / セッション移動と同じ経路を通るようにしてどっ
-   * ちでも出るように". The wake path merged silently, so a slow catch-up looked like a stale timeline.
+   * "タブ遷移したときにsleep復帰のハンドラが走るのでloadingでタイムラインがズレて結構気になる … `conn ok` が得られた時はスリープ
+   * からの復帰ではないとして表示しないようにするとか?" — both edges run the same catch-up, so the connection is what tells them
+   * apart. This checks the WIRING (App consults it at all): the unit test covers the decision, and a green unit test with a caller
+   * that ignores it is the shape #75 was.
    */
   let release: (() => void) | null = null;
-  const gate = new Promise<void>((r) => { release = r as () => void; });
+  let gate = new Promise<void>((r) => { release = r as () => void; });
   const origFetch = globalThis.fetch;
   let catchUpIssued = false;
   setGlobal("fetch", async (url: string, init?: unknown) => {
@@ -4708,37 +4710,64 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
     }
     return origFetch(url as never, init as never);
   });
+  const feedLoading = () =>
+    /loading timeline|loading newer events/i.test(w.document.querySelector(".feed")?.textContent ?? "");
+
   /**
-   * `pendingRefresh` short-circuits the wake path into a purely LOCAL refresh (no fetch), so there is nothing to wait for and
-   * no loading state to show — the timeline is already up to date. Clear it so this check exercises the CATCH-UP path, which is
-   * the one that reads the server and therefore the one that must say "loading".
+   * Consume `pendingRefresh` FIRST, with the gate not yet installed.
+   *
+   * That flag short-circuits the wake path into a purely LOCAL refresh (no fetch, nothing in flight), so a wake dispatched
+   * while it is set would be quiet for a reason that has nothing to do with the connection — the check would pass vacuously.
    */
   w.document.dispatchEvent(new w.Event("visibilitychange"));
-  let sawLoading = false;
-  for (let i = 0; i < 40; i++) {
-    if (bodyText().includes("loading") && w.document.querySelector(".feedloading, .loadingrow")) sawLoading = true;
+  await new Promise((r) => setTimeout(r, 120));
+
+  // (a) the connection is fine: nothing is wrong, so nothing is announced
+  w.document.dispatchEvent(new w.Event("visibilitychange"));
+  let quietWhileConnected = true;
+  for (let i = 0; i < 30; i++) {
+    if (feedLoading()) quietWhileConnected = false;
     await new Promise((r) => requestAnimationFrame(() => r(null)));
   }
   (release as (() => void) | null)?.();
   await new Promise((r) => setTimeout(r, 120));
-  setGlobal("fetch", origFetch);
   /**
-   * The contract is "a wake that has to READ THE SERVER says it is loading".
-   *
-   * When the socket already delivered the events (`pendingRefresh`), the wake path only re-derives from data it has — there is
-   * nothing to wait for and nothing the operator could be misled by, so no loading row is correct there. This check therefore
-   * accepts either path but REFUSES a read that happened silently: if the `/events` catch-up was issued and held open, the
-   * loading row must have been on screen.
+   * The catch-up must actually have been IN FLIGHT, or (a) proves nothing: a path that never read the server has nothing to
+   * report and would be "quiet" whatever the connection said. (`pendingRefresh` short-circuits into a purely local refresh;
+   * the earlier checks in this file have left it clear, and this asserts that rather than assuming it.)
    */
-  if (!sawLoading && catchUpIssued) {
+  if (!catchUpIssued) {
+    console.error("#270 check: no catch-up was issued, so 'stayed quiet' would be vacuous");
+    setGlobal("fetch", origFetch);
+    process.exit(1);
+  }
+  if (!quietWhileConnected) {
     console.error(
-      "#wake-loading REGRESSION: the catch-up read the server and no loading state was shown — the operator sees a stale timeline",
+      "#270 REGRESSION: a tab switch with a live connection painted the loading banner — the timeline shifts for no reason",
+    );
+    setGlobal("fetch", origFetch);
+    process.exit(1);
+  }
+  // (b) the same wake while the machine has no network: now the banner is the news (#246)
+  Object.defineProperty(w.navigator, "onLine", { value: false, configurable: true });
+  gate = new Promise<void>((r) => { release = r as () => void; });
+  w.document.dispatchEvent(new w.Event("visibilitychange"));
+  let sawLoadingOffline = false;
+  for (let i = 0; i < 40; i++) {
+    if (feedLoading()) sawLoadingOffline = true;
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+  }
+  (release as (() => void) | null)?.();
+  await new Promise((r) => setTimeout(r, 120));
+  Object.defineProperty(w.navigator, "onLine", { value: true, configurable: true });
+  setGlobal("fetch", origFetch);
+  if (!sawLoadingOffline) {
+    console.error(
+      "#246 REGRESSION: a wake with no network said nothing — the catch-up cannot be trusted and the operator sees a stale timeline",
     );
     process.exit(1);
   }
-  console.log(
-    `deep render ok: the wake path reports loading when it reads the server (#wake-loading, fetch=${catchUpIssued ? "issued" : "local"})`,
-  );
+  console.log("deep render ok: a connected wake stays quiet, an offline one says it is loading (#270/#246)");
 }
 
 
