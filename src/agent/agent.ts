@@ -12,7 +12,7 @@ import { isBareAcknowledgement } from "./ack.ts";
 import { claimsContextLimit, claimsOwnLimit, usageLine } from "./context-claim.ts";
 import { usageAfterLastCompaction } from "./restore-usage.ts";
 import { compactionNotice } from "./compaction-notice.ts";
-import { isDegenerateRepeat } from "./loop-guard.ts";
+import { isDegenerateRepeat, isRepeatedThought } from "./loop-guard.ts";
 import { namesBlocker } from "./blocker.ts";
 import { mcp } from "./mcp-registry.ts";
 import { flattenToolName } from "./mcp-registry.ts";
@@ -2343,9 +2343,9 @@ export class Agent {
           if (this.degenerateStops < 3 && !this.stopRequested) {
             this.degenerateStops += 1;
             const msg = this.harnessMessage(
-              `[harness] Your last output began repeating the same characters, so the stream was cut off. ` +
-                `That wastes the context and tells nobody anything. Restate the next step in one short ` +
-                `paragraph and then continue the task.`,
+              `[harness] Your last output began repeating itself — the same characters, or the same sentence over and over — so the ` +
+                `stream was cut off. That wastes the context and tells nobody anything. Restate the next step in one short paragraph, ` +
+                `and if you are waiting for something, say what you are waiting for instead of restating it.`,
             );
             await this.log.append("prompt", this.currentSession, this.currentBranch, { source: "harness", text: msg });
             this.messages.push({ role: "user", content: msg });
@@ -2899,7 +2899,8 @@ export class Agent {
            * nothing downstream notices — the only place that can stop it is the accumulator. Aborting here is what
            * the abort controller is for; the catch below turns it into a nudge rather than a stop.
            */
-          if (!this.degenerateOutput && isDegenerateRepeat(`${s.text}${s.reasoning}`)) {
+          const streamed = `${s.text}${s.reasoning}`;
+          if (!this.degenerateOutput && (isDegenerateRepeat(streamed) || isRepeatedThought(streamed))) {
             this.degenerateOutput = true;
             void this.log.append("system_note", this.currentSession, this.currentBranch, {
               event: "degenerate-output-stopped",
