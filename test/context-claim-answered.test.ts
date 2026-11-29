@@ -393,3 +393,66 @@ test("answering a claim does NOT summarise the conversation itself (#201)", asyn
     }
   });
 });
+
+test("finish(false) that NAMES a blocker but tried nothing is questioned (#250)", async () => {
+  /**
+   * "finish(goalComplete=false) はブロッカーがあるだけではなく、ブロッカーが解決できないも条件にしないとモデルがサボる".
+   *
+   * The #200 ask above fires only when NO blocker is named; this is the other half — a blocker that is named and never attempted. Naming
+   * one costs a sentence, so a model that wants to stop can always satisfy the older gate. MEASURED phrasing: "the device is not
+   * responding", with nothing tried.
+   */
+  await useTempDirs(["ctx250a-", "ctx250b-"], async ([ws, sd]) => {
+    let calls = 0;
+    const a = new Agent({
+      id: "t",
+      workspace: ws!,
+      sessionDir: sd!,
+      llm: { baseUrl: "http://x", apiKey: "k", model: "m" } as never,
+      chatFn: async () => {
+        calls += 1;
+        return {
+          message: {
+            role: "assistant" as const,
+            content: "",
+            tool_calls: [
+              {
+                id: `c${calls}`,
+                type: "function" as const,
+                function: {
+                  name: "finish",
+                  arguments: JSON.stringify({ goalComplete: false, summary: "the device is not responding" }),
+                },
+              },
+            ],
+          },
+        };
+      },
+      autoContinue: true,
+      continueDelayMs: 5,
+    } as never) as InstanceType<typeof Agent>;
+    await a.init();
+    await a.setGoal("keep going");
+    a.enqueuePrompt("go", "user");
+    a.start("t");
+    try {
+      const deadline = Date.now() + 15_000;
+      let events: Awaited<ReturnType<typeof readEvents>> = [];
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 25));
+        events = await readEvents(`${sd}/chat.jsonl`);
+        if (events.some((e) => e.type === "system_note" && dataOf(e).event === "finish-blocker-not-attempted") && calls >= 2) break;
+      }
+      assert.ok(
+        events.some((e) => e.type === "system_note" && dataOf(e).event === "finish-blocker-not-attempted"),
+        "an unattempted blocker must be refused and questioned, not accepted as a stop",
+      );
+      assert.ok(calls >= 2, `the agent must get another turn instead of ending on that finish (calls: ${calls})`);
+      // and the ask is BOUNDED: a second identical finish is accepted rather than trapping the agent
+      const asked = events.filter((e) => e.type === "system_note" && dataOf(e).event === "finish-blocker-not-attempted");
+      assert.equal(asked.length, 1, `the question must be asked once, got ${asked.length}`);
+    } finally {
+      await a.dispose();
+    }
+  });
+});

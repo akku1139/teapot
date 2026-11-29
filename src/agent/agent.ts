@@ -13,7 +13,7 @@ import { claimsContextLimit, claimsOwnLimit, usageLine } from "./context-claim.t
 import { usageAfterLastCompaction } from "./restore-usage.ts";
 import { compactionNotice } from "./compaction-notice.ts";
 import { isDegenerateRepeat, isRepeatedThought } from "./loop-guard.ts";
-import { namesBlocker } from "./blocker.ts";
+import { namesBlocker, reportsAttempt } from "./blocker.ts";
 import { mcp } from "./mcp-registry.ts";
 import { flattenToolName } from "./mcp-registry.ts";
 import { metaToolSpecs, type MetaToolName } from "./meta-tools.ts";
@@ -42,11 +42,20 @@ export type AgentSettableOptions = Pick<
   | "contextTokenBudget"
 >;
 
+/**
+ * "If you are blocked" was an invitation to give up (#250).
+ *
+ * The old nudge named a state the model could reach by declaring one, and MEASURED it did: `finish(goalComplete=false)` arrived with a
+ * blocker that the model had never tried to resolve, and the round ended. The condition the issue asks for is not "is there a blocker" but
+ * "is there NO way forward" — so the wording demands the attempt and the reason it failed, and says what to do instead of finishing.
+ */
 export const AUTO_CONTINUE_NUDGE =
-  "Continue working toward the current goal. If you are blocked, explain why briefly. " +
-  "When the goal is genuinely met — or truly blocked — call finish() " +
-  "(finish(goalComplete=true) when met, finish(goalComplete=false) when blocked) " +
-  "instead of replying in prose; prose here does not stop the loop.";
+  "Continue working toward the current goal. " +
+  "A blocker is not a reason to stop: try a different approach, a different tool, or a smaller step first. " +
+  "Call finish(goalComplete=false) ONLY when you have tried the alternatives and none of them can work — say what each attempt was and " +
+  "why it failed, because 'I am blocked' without an attempted solution is not accepted and the round continues. " +
+  "Call finish(goalComplete=true) when the goal is genuinely met. " +
+  "Do not reply in prose instead of calling finish(): prose here does not stop the loop.";
 
 /**
  * How much of the goal the nudge repeats.
@@ -479,6 +488,14 @@ export class Agent {
   private contextClaimNudges = 0;
   /** #200: a finish(false) that names no blocker is questioned once, never twice */
   private blockerAsks = 0;
+  /**
+   * Its own bound, not `blockerAsks`.
+   *
+   * Sharing the counter made #250's check unreachable in practice: the #200 ask ("no blocker named") fires first on a summary that names
+   * nothing, and a summary that DOES name one has already spent the single ask — so the attempt check silently never ran. Each question is
+   * asked once per round, which is the same contract, and "reset by real work" resets both.
+   */
+  private attemptAsks = 0;
 
   /**
    * "21:04 · 1h12m into this session · 3m since the last turn".
@@ -2509,6 +2526,41 @@ export class Agent {
         this.messages.push({ role: "user", content: msg });
         return "next";
       }
+      /**
+       * #250: a blocker that was never ATTEMPTED is not a reason to stop.
+       *
+       * `namesBlocker` asks whether a blocker is named, and naming one costs a sentence — so it is a declaration the model can always
+       * satisfy ("the device is not responding"). The issue's condition is the missing half: nothing has been tried, so nothing says the
+       * blocker cannot be worked around. The harness cannot judge resolvability, but it can require the evidence that makes the claim
+       * checkable, and a model with no attempt to report is exactly the one that should keep working.
+       *
+       * Bounded like the ask above (once per round, reset by real work), and it does NOT fire while the agent is legitimately waiting on
+       * something — a background job or a parked question is a reason to end the round that needs no attempt.
+       */
+      if (
+        fin.goalComplete !== true &&
+        !this.awaitingUser &&
+        this.attemptAsks < 1 &&
+        !hasRunningBgShellsFor(this.toolCtx.cwd, this.opts.id) &&
+        namesBlocker(String(fin.summary ?? "")) &&
+        !reportsAttempt(String(fin.summary ?? ""))
+      ) {
+        this.attemptAsks += 1;
+        await this.log.append("system_note", this.currentSession, this.currentBranch, {
+          event: "finish-blocker-not-attempted",
+          detail: "finish(goalComplete=false) named a blocker but no attempt to work around it — asked to try before stopping",
+        });
+        const msg = this.harnessMessage(
+          `[harness] That finish() was refused: it names a blocker but no ATTEMPT at getting around it, so "it does not work" is ` +
+            `unproven and the round continues.\nTry the alternatives — a different approach, tool, input, or a smaller step — and say ` +
+            `what each one did. Then finish(goalComplete=false) with what you tried and why none of it can work. If an attempt succeeds, ` +
+            `the goal is not blocked and the task simply continues.`,
+        );
+        await this.answerMeta(call, "(finish refused: the blocker was never attempted — try before stopping)");
+        await this.log.append("prompt", this.currentSession, this.currentBranch, { source: "harness", text: msg });
+        this.messages.push({ role: "user", content: msg });
+        return "next";
+      }
       this.pendingSubReport = ""; 
       await this.answerMeta(call, "(completion submitted for audit)");
       await this.handleFinish(call.function.arguments);
@@ -3024,6 +3076,7 @@ export class Agent {
         this.workedThisRound = true;
         this.contextClaimNudges = 0;
         this.blockerAsks = 0;
+        this.attemptAsks = 0;
         this.reportedNudges = 0;
         this.stalledReportContinues = 0;
         /**
