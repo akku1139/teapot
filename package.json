@@ -37,7 +37,7 @@
     "typecheck:web": "cd frontend && tsc",
     "typecheck:scripts": "cd scripts && tsc",
     "typecheck:test": "cd test && tsc",
-    "lint": "oxlint --type-aware src frontend test scripts",
+    "lint": "oxlint --type-aware src frontend test scripts && node scripts/editorconfig.ts",
     "lint:comments": "node scripts/find-stacked-comments.ts",
     "lint:comments:strict": "node scripts/find-stacked-comments.ts --strict",
     "start": "node dist/index.js",
