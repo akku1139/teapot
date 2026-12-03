@@ -3343,6 +3343,12 @@ export class Agent {
       this.memoryDigest = this.memoryDigestText();
     }
     let sys = SYSTEM_TEMPLATE;
+
+    sys +=
+      `\n\n## Workspace\n` +
+      `Absolute path: ${this.opts.workspace}\n` +
+      `All relative paths are resolved against this directory.`;
+
     if (this.agentsMd.trim()) {
       // the whole file, with its size stated so the model can tell "this is everything" from "this was cut"
       // the heading stays stable (tests and the model both key on it); the size line says "this is the whole file", so a
