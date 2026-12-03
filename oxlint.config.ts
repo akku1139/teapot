@@ -1,5 +1,7 @@
-{
-  "rules": {
+import { defineConfig } from "oxlint";
+
+export default defineConfig({
+  rules: {
     "typescript/no-meaningless-void-operator": "error",
     "typescript/no-duplicate-type-constituents": "error",
     "typescript/unbound-method": "error",
@@ -13,15 +15,15 @@
     "unicorn/no-useless-spread": "off",
     "eslint/no-unassigned-vars": "off"
   },
-  "overrides": [
+  overrides: [
     {
-      "files": [
+      files: [
         "**/*.test.ts",
         "**/test/**/*.ts",
         "**/scripts/**/*.ts",
         "**/scripts/**/*.mjs"
       ],
-      "rules": {
+      rules: {
         "typescript/await-thenable": "off",
         "typescript/unbound-method": "off",
         "typescript/no-meaningless-void-operator": "off",
@@ -35,4 +37,4 @@
       }
     }
   ]
-}
+});
