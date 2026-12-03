@@ -224,11 +224,11 @@ export function applyEol(content: string, eol: Eol | null): string {
 }
 
 function staleGuard(pathArg: string, base: unknown, current: string | null): ToolResult | null {
-  if (typeof base !== "string") return null; 
+  if (typeof base !== "string") return null;
   const MIN_PLAUSIBLE_BASE = 16;
   if (base.length < MIN_PLAUSIBLE_BASE && current !== null && current.length >= MIN_PLAUSIBLE_BASE * 4)
     return null;
-  if (base === current) return null; 
+  if (base === current) return null;
   const rel = pathArg;
   return {
     ok: false,
@@ -269,7 +269,7 @@ export function safeJoin(cwd: string, p: string): string {
           } catch {
           }
           const next = path.dirname(probe);
-          if (next === probe) break; 
+          if (next === probe) break;
           probe = next;
         }
       }
@@ -810,7 +810,7 @@ function runShell(
     const sh = toolShell();
     const child = spawn(sh.file, sh.args(cmd), {
       cwd: ctx.cwd,
-      detached: true, 
+      detached: true,
       stdio: ["ignore", "pipe", "pipe"],
       env: shellEnv(),
     });
@@ -919,12 +919,12 @@ function trailingWsMatches(srcLines: string[], patLines: string[]): number[] {
 export function disproportionateSpan(text: string, anchor: string): string | null {
   const anchorLines = anchor.split("\n");
   const askedLines = anchorLines.length;
-  if (askedLines < 2) return null; 
+  if (askedLines < 2) return null;
   const anchorFirst = anchorLines[0]!.trimEnd();
   const allSrcLines = text.split("\n");
   const starts: number[] = [];
   for (let i = 0; i < allSrcLines.length; i++) if (allSrcLines[i]!.trimEnd() === anchorFirst) starts.push(i);
-  if (!starts.length) return null; 
+  if (!starts.length) return null;
 
   const srcLines = allSrcLines;
   let best = Number.POSITIVE_INFINITY;
@@ -950,7 +950,7 @@ export function disproportionateSpan(text: string, anchor: string): string | nul
     }
     if (ok) best = Math.min(best, consumed);
   }
-  if (!Number.isFinite(best)) return null; 
+  if (!Number.isFinite(best)) return null;
   if (best > askedLines * 2) {
     return (
       `old_text spans ${askedLines} line(s) but the nearest reading of it covers ${best} ` +
@@ -1134,7 +1134,7 @@ function parsePatch(patch: string): PatchOp[] | string {
           continue;
         }
         if (l.startsWith("+") || l.startsWith("-") || l.startsWith(" ")) {
-          cur ??= { changeContext: null, oldLines: [], newLines: [], isEndOfFile: false }; 
+          cur ??= { changeContext: null, oldLines: [], newLines: [], isEndOfFile: false };
           if (l.startsWith("+")) cur.newLines.push(l.slice(1));
           else if (l.startsWith("-")) cur.oldLines.push(l.slice(1));
           else {
@@ -1152,7 +1152,7 @@ function parsePatch(patch: string): PatchOp[] | string {
         }
         if (!l.trim()) {
           i++;
-          continue; 
+          continue;
         }
         return `invalid patch: bad line in Update File '${filePath}': "${l.slice(0, 60)}" (expected ' ', '-', '+' or '@@')`;
       }
@@ -1179,7 +1179,7 @@ async function deriveUpdate(
   }
   const hadCrlf = raw.includes("\r\n");
   const originalLines = raw.split("\n");
-  if (originalLines.at(-1) === "") originalLines.pop(); 
+  if (originalLines.at(-1) === "") originalLines.pop();
 
   const replacements: [number, number, string[]][] = [];
   let lineIndex = 0;
@@ -1214,7 +1214,7 @@ async function deriveUpdate(
     lineIndex = found + pattern.length;
   }
 
-  replacements.sort((a, b) => b[0] - a[0]); 
+  replacements.sort((a, b) => b[0] - a[0]);
   const out = originalLines.slice();
   for (const [startIdx, oldLen, seg] of replacements) out.splice(startIdx, oldLen, ...seg);
   if (out.at(-1) !== "") out.push("");
@@ -1330,7 +1330,7 @@ async function rollbackWrites(
   }
 }
 
-const HASH_BLANK = "    "; 
+const HASH_BLANK = "    ";
 const ANCHOR_RE = /^\s*(\d+):([0-9a-z]{4,8}| {4})\|/;
 
 export function hashLine(content: string): string {
@@ -1378,7 +1378,7 @@ export function resolveAnchor(
     return {
       error: /^[0-9a-f]{4}$/.test(anchor.hash) || anchor.hash === HASH_BLANK
         ? `no line matches hash ${anchor.hash} — the file changed since you read it (re-read it)`
-        : 
+        :
           `hash ${JSON.stringify(anchor.hash)} is not a valid anchor (expected 4 hex chars) — re-read the file and copy the anchor verbatim`,
     };
   if (hits.length === 1) return { index: hits[0]!, how: "unique" };
@@ -2234,7 +2234,7 @@ export const TOOLS: ToolDef[] = [
       try {
         const r = await sa.wait(ids, ms);
         ctx.onIdleUnpark?.();
-        ctx.onProgressGateReset?.(); 
+        ctx.onProgressGateReset?.();
         return { ok: true, result: r.note };
       } catch (e) {
         ctx.onIdleUnpark?.();

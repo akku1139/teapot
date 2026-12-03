@@ -130,7 +130,7 @@ function ensureLang(hl: HighlighterCore, lang: string): Promise<void> {
     p = load
       ? load().then((m) => hl.loadLanguage(m as never)).then(() => undefined)
       : Promise.reject(new Error(`no grammar loader for ${lang}`));
-    p.catch(() => langLoads.delete(lang)); 
+    p.catch(() => langLoads.delete(lang));
     langLoads.set(lang, p);
   }
   return p;
@@ -183,7 +183,7 @@ export async function* highlightLangChunks(
     const root = hl.codeToHast(slice, {
       lang,
       themes: THEMES,
-      defaultColor: false, 
+      defaultColor: false,
       ...(state ? { grammarState: state } : {}),
     });
     state = hl.getLastGrammarState(root) ?? undefined;

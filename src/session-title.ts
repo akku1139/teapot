@@ -13,11 +13,11 @@ export function sessionTitleFrom(firstUserPrompt: string | undefined | null): st
         continue;
       }
       if (marker[0] === fence) {
-        inFence = false; 
+        inFence = false;
         continue;
       }
     }
-    if (inFence) continue; 
+    if (inFence) continue;
     const line = raw
       .replace(/^\s{0,3}#{1,6}\s*/, "")
       .replace(/^\s{0,3}>\s?/, "")

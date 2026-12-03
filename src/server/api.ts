@@ -398,13 +398,13 @@ const MAX_WS_CLIENTS = 64;
     try {
       const agent = await master.addAgent(
         { id, workspace: ws, provider: body.provider, model: body.model },
-        { persist: true, fresh: true }, 
+        { persist: true, fresh: true },
       );
       releaseId();
       if (body.start === true) agent.start("created via web");
       return c.json({ ok: true, agent: agent.snapshot() });
     } catch (err) {
-      releaseId(); 
+      releaseId();
       return c.json({ error: (err as Error).message }, 400);
     }
   });
@@ -550,7 +550,7 @@ const MAX_WS_CLIENTS = 64;
     const ignoredNames = await checkIgnoredBatch(abs, dirents);
     for (const d of dirents) {
       if (d.name.startsWith(".") && !(showHidden && d.name !== "." && d.name !== ".."))
-        continue; 
+        continue;
       const forceIgnored = !d.isDirectory() ? false : d.name === ".git";
       const isDir = d.isDirectory();
       let size: number | undefined;
@@ -897,7 +897,7 @@ const MAX_WS_CLIENTS = 64;
         /** the id the client already drew the optimistic row with — one id from the first frame (see enqueuePrompt) */
         clientId?: string;
       }>()
-      .catch(() => null); 
+      .catch(() => null);
     if (!body) return c.json({ error: "invalid JSON" }, 400);
     if (!body.text?.trim() && !body.images?.length)
       return c.json({ error: "text or images required" }, 400);
@@ -971,7 +971,7 @@ const MAX_WS_CLIENTS = 64;
   app.post("/api/agents/:id/prompt/cancel", async (c) => {
     const a = master.agents.get(c.req.param("id"));
     if (!a) return notFound(c, "agent", c.req.param("id"));
-    const body = await c.req.json<{ promptId?: string }>().catch(() => null); 
+    const body = await c.req.json<{ promptId?: string }>().catch(() => null);
     if (!body) return c.json({ error: "invalid JSON" }, 400);
     if (!body.promptId) return c.json({ error: "promptId required" }, 400);
     const text = a.cancelPrompt(body.promptId);
@@ -1028,7 +1028,7 @@ const MAX_WS_CLIENTS = 64;
         provider?: string;
         model?: string;
         contextWindowTokens?: number;
-        reasoningEffort?: string; 
+        reasoningEffort?: string;
       }>()
       .catch(() => null);
     if (!body) return c.json({ error: "invalid JSON" }, 400);
@@ -1060,9 +1060,9 @@ const MAX_WS_CLIENTS = 64;
       text?: string;
       status?: "active" | "done" | "paused";
       notify?: boolean;
-      verify?: string; 
+      verify?: string;
     }>()
-      .catch(() => null); 
+      .catch(() => null);
     if (!body) return c.json({ error: "invalid JSON" }, 400);
     if (body.text) {
       await a.setGoal(body.text);
@@ -1486,7 +1486,7 @@ const MAX_WS_CLIENTS = 64;
   });
   app.get("/assets/*", (c) => {
     const rel = c.req.path.replace("/assets/", "");
-    const file = path.resolve(webRoot, "assets", path.basename(rel)); 
+    const file = path.resolve(webRoot, "assets", path.basename(rel));
     try {
       return c.body(readFileSync(file), 200, {
         "content-type": mime[path.extname(file)] ?? "application/octet-stream",

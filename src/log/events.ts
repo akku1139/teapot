@@ -3,25 +3,25 @@ import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 export type EventType =
-  | "session_start" 
-  | "fork" 
-  | "prompt" 
-  | "system_note" 
-  | "message" 
-  | "tool_call" 
-  | "tool_result" 
-  | "state" 
-  | "progress" 
-  | "error" 
-  | "usage" 
-  | "goal" 
-  | "todo" 
-  | "question" 
-  | "sub_fork" 
-  | "sub" 
-  | "decision" 
-  | "compaction" 
-  | "audit_step"; 
+  | "session_start"
+  | "fork"
+  | "prompt"
+  | "system_note"
+  | "message"
+  | "tool_call"
+  | "tool_result"
+  | "state"
+  | "progress"
+  | "error"
+  | "usage"
+  | "goal"
+  | "todo"
+  | "question"
+  | "sub_fork"
+  | "sub"
+  | "decision"
+  | "compaction"
+  | "audit_step";
 
 /**
  * ONE line of a session's log.
@@ -166,7 +166,7 @@ export class EventLog {
       const st = await stat(this.filePath);
       let text: string;
       if (st.size <= EventLog.LOAD_TAIL_BYTES) {
-        text = await readFile(this.filePath, "utf8"); 
+        text = await readFile(this.filePath, "utf8");
       } else {
         const start = st.size - EventLog.LOAD_TAIL_BYTES;
         const fh = await open(this.filePath, "r");
@@ -220,7 +220,7 @@ export class EventLog {
   }
 
   private scheduleIdleClose(): void {
-    if (this.idleTimer) return; 
+    if (this.idleTimer) return;
     this.idleTimer = setTimeout(() => this.fireIdleClose(), IDLE_CLOSE_MS);
     this.idleTimer.unref?.();
   }
@@ -302,7 +302,7 @@ export class EventLog {
     );
     void p
       .then(() => {
-        if (!written) return; 
+        if (!written) return;
         try {
           this.onEvent?.(evt);
         } catch {

@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 
 export const bus = new EventEmitter();
-bus.setMaxListeners(1000); 
+bus.setMaxListeners(1000);
 
 export type BusEvent =
   | { kind: "agent-update"; agentId: string }

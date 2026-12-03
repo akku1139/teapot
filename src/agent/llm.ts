@@ -13,7 +13,7 @@ export interface ToolSpec {
 export interface ContentPart {
   type: "text" | "image_url";
   text?: string;
-  image_url?: { url: string }; 
+  image_url?: { url: string };
 }
 
 export interface ChatMessage {
@@ -66,7 +66,7 @@ export function rotateKey(cfg: LlmConfig): LlmConfig | null {
   const pool = cfg.keyPool;
   if (!pool) return null;
   const next = nextKey(pool);
-  if (!next) return null; 
+  if (!next) return null;
   return { ...cfg, apiKey: next };
 }
 
@@ -104,7 +104,7 @@ export function isEffortUnsupported(err: unknown): boolean {
 }
 
 export function effortChoosable(supported: string[] | undefined): boolean {
-  if (!supported) return true; 
+  if (!supported) return true;
   return supported.includes("reasoning_effort");
 }
 
@@ -154,7 +154,7 @@ export function clampEffort(requested: string, supported: readonly string[] | un
   const norm = supported.map((s) => String(s).toLowerCase());
   if (norm.includes(requested.toLowerCase())) return requested;
   const reqIdx = (EFFORT_LADDER as readonly string[]).indexOf(requested.toLowerCase());
-  if (reqIdx < 0) return requested; 
+  if (reqIdx < 0) return requested;
   const candidates = norm.filter((l) => l !== "none" && (EFFORT_LADDER as readonly string[]).includes(l));
   if (!candidates.length) return requested;
   const weaker = candidates.filter((l) => (EFFORT_LADDER as readonly string[]).indexOf(l) < reqIdx);
@@ -175,7 +175,7 @@ function client(cfg: LlmConfig): OpenAI {
       baseURL: cfg.baseUrl,
       apiKey: cfg.apiKey,
       timeout: cfg.timeoutMs ?? 120_000,
-      maxRetries: cfg.maxRetries ?? 4, 
+      maxRetries: cfg.maxRetries ?? 4,
       defaultHeaders: providerHeaders(cfg.baseUrl, cfg.sessionId),
     });
     clients.set(cfg, c);
@@ -258,8 +258,8 @@ export function repairToolPairing(messages: ChatMessage[]): ChatMessage[] {
       continue;
     }
     const id = m.tool_call_id;
-    if (!id || !callOrder.has(id) || answered.has(id)) continue; 
-    if (!issuedBefore(messages, m)) continue; 
+    if (!id || !callOrder.has(id) || answered.has(id)) continue;
+    if (!issuedBefore(messages, m)) continue;
     answered.add(id);
     out.push(m);
   }
@@ -471,7 +471,7 @@ export async function chat(
               type: "function" as const,
               function: { name: r.name, arguments: r.arguments },
             }));
-          return []; 
+          return [];
         }
         return [{
           id: c.id ?? `call_${i}`,
@@ -508,7 +508,7 @@ export async function chat(
     const e = err as { status?: number; message?: string; error?: { message?: string } };
     if (String((err as Error).message ?? "").startsWith("LLM API returned no choices")) throw err;
     if (e.status === undefined && !String((err as Error).message).includes("provider returned"))
-      throw err; 
+      throw err;
     const detail = e.error?.message ?? e.message ?? "unknown provider error";
     throw new Error(`LLM API error ${e.status ?? "?"}: ${String(detail).slice(0, 500)}`);
   }

@@ -41,13 +41,13 @@ import {
 } from "./model-meta.ts";
 
 function dataDirOverrideMismatch(configFilePath: string, effective: string): boolean {
-  if (!process.env.TEAPOT_DATA_DIR) return false; 
+  if (!process.env.TEAPOT_DATA_DIR) return false;
   try {
     const raw = JSON.parse(readFileSync(configFilePath, "utf8")) as { dataDir?: unknown };
     if (typeof raw.dataDir !== "string" || !raw.dataDir) return false;
     return path.resolve(raw.dataDir) !== path.resolve(effective);
   } catch {
-    return false; 
+    return false;
   }
 }
 
@@ -308,7 +308,7 @@ const hhmmss = () => new Date().toTimeString().slice(0, 8);
 
 function printAgentEvent(e: TeapotEvent): void {
   const ts = dim(hhmmss());
-  const who = c("36", e.agent); 
+  const who = c("36", e.agent);
   const d = e.data as Record<string, unknown>;
   let line: string | null = null;
   switch (e.type) {
@@ -335,7 +335,7 @@ function printAgentEvent(e: TeapotEvent): void {
     }
     case "message":
       if (d.final && d.content) line = `${c("34", "🏁 final")} ${clip1(d.content, 140)}`;
-      break; 
+      break;
     case "progress":
       line = `${c("32", "📈 progress")} ${clip1(d.doing, 100)}`;
       break;
@@ -772,7 +772,7 @@ export class Master {
       if (cl) {
         this.config.contextWindowTokens = cl;
         this.raw.contextWindowTokens = cl;
-        raw.contextWindowTokens = cl; 
+        raw.contextWindowTokens = cl;
         writeFileSync(this.configPath, JSON.stringify(raw, null, 2) + "\n");
       }
     } catch {
@@ -951,7 +951,7 @@ export class Master {
         list: () =>
           this.subtreeOf(ac.id).flatMap(({ id, depth, parent }) => {
             const inst = this.agents.get(id);
-            if (!inst) return []; 
+            if (!inst) return [];
             return [
               {
                 id,
@@ -991,7 +991,7 @@ export class Master {
     if (!sessionId || ac.session === sessionId) return;
     ac.session = sessionId;
     const entry = this.config.agents.find((a) => a.id === ac.id);
-    if (!entry) return; 
+    if (!entry) return;
     entry.session = sessionId;
     // The title is NOT deleted here: it now lives in the session's own manifest, so moving to another
     // session simply means reading a different one. (Deleting it was how a rename reverted to the
@@ -1178,7 +1178,7 @@ When this task is done (or truly blocked), call finish() with a summary for @${p
 
       const wake = (_note?: string) => {
         const left = active();
-        if (left.length > 0) return; 
+        if (left.length > 0) return;
         clearTimeout(timer);
         finish(`all sub-agents settled: ${targets.join(", ")}`);
       };
@@ -1282,7 +1282,7 @@ if (active().length === 0) wake();
       };
       return typeof raw.agentId === "string" ? raw.agentId : null;
     } catch {
-      return null; 
+      return null;
     }
   }
 
@@ -1411,7 +1411,7 @@ if (active().length === 0) wake();
           try {
             e = JSON.parse(l) as typeof e;
           } catch {
-            continue; 
+            continue;
           }
           if (e.type !== "prompt") continue;
           if (e.data?.source !== "user") return null;
@@ -1420,7 +1420,7 @@ if (active().length === 0) wake();
       }
       return null;
     } catch {
-      return null; 
+      return null;
     } finally {
       if (fd !== undefined)
         try {
@@ -1526,7 +1526,7 @@ if (active().length === 0) wake();
 
     if (!fresh) {
       const existing = this.findLatestSessionDir(agentId);
-      if (existing) return existing; 
+      if (existing) return existing;
     }
 
     const selfDir = path.join(root, agentId);
@@ -1537,7 +1537,7 @@ if (active().length === 0) wake();
       selfUsable &&
       statSync(path.join(selfDir, "chat.jsonl"), { throwIfNoEntry: false })?.size
     ) {
-      return selfDir; 
+      return selfDir;
     }
 
     let sid = "";
@@ -1561,7 +1561,7 @@ if (active().length === 0) wake();
     for (const d of names) {
       const dirPath = path.join(this.sessionsRoot(), d);
       const { owner, hadManifest } = this.inferSessionOwner(d, candidateIds);
-      if (!owner) continue; 
+      if (!owner) continue;
       if (!hadManifest) this.writeSessionManifest(dirPath, owner);
       let m = 0;
       let size = 0;
@@ -1722,7 +1722,7 @@ if (active().length === 0) wake();
     providerName?: string,
     model?: string,
     contextWindowTokens?: number,
-    reasoningEffort?: string, 
+    reasoningEffort?: string,
   ): Promise<{ provider: string; model: string; reasoningEffort?: string }> {
     const agent = this.agents.get(id);
     if (!agent) throw new Error(`no such agent: ${id}`);
@@ -1825,7 +1825,7 @@ if (active().length === 0) wake();
     for (const t of this.tasks) {
       try {
         if (!matches(t.schedule, now)) continue;
-        if (t.lastRunMin === minuteKey) continue; 
+        if (t.lastRunMin === minuteKey) continue;
         t.lastRunMin = minuteKey;
         t.lastRunAt = Date.now();
         t.task.lastRunMin = minuteKey;
@@ -1978,7 +1978,7 @@ if (active().length === 0) wake();
     const started: string[] = [];
     for (const id of ids) {
       const a = this.agents.get(id);
-      if (!a) continue; 
+      if (!a) continue;
       try {
         a.start("resumed after a live update");
         started.push(id);

@@ -11,7 +11,7 @@ export const AUTHORS: Record<string, { name: string; icon: string; color: string
   user: { name: "you", icon: "🟧", color: "#faa81a" },
   message: { name: "agent", icon: "🫖", color: "#5865f2" },
   progress: { name: "progress", icon: "📈", color: "#3ba55d" },
-  question: { name: "agent", icon: "❓️", color: "#5865f2" }, 
+  question: { name: "agent", icon: "❓️", color: "#5865f2" },
 };
 
 export const HARNESS_AUTH = { name: "harness", icon: "📣", color: "#3ba55d" };

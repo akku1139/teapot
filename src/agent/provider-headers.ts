@@ -11,6 +11,6 @@ export function providerHeaders(baseUrl: string, sessionId?: string): Record<str
     if (sessionId && /(^|\.)opencode\.ai$/i.test(host)) return { "x-opencode-session": sessionId };
     return {};
   } catch {
-    return {}; 
+    return {};
   }
 }

@@ -70,7 +70,7 @@ function ptySlaveOf(pid: number): string | null {
       try {
         target = readlinkSync(`/proc/${pid}/fd/${fd}`);
       } catch {
-        continue; 
+        continue;
       }
       /**
        * A pty slave is not always under `/dev/pts`.

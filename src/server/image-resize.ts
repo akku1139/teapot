@@ -45,7 +45,7 @@ export function resizeArgs(tool: ImageTool, src: string, out: string, width = MA
   if (tool.kind === "ffmpeg") {
     return ["-y", "-loglevel", "error", "-i", src, "-vf", scale, "-frames:v", "1", out];
   }
-  const geometry = `${width}x${width}>`; 
+  const geometry = `${width}x${width}>`;
   return [`${src}[0]`, "-resize", geometry, "-strip", out];
 }
 

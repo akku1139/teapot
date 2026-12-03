@@ -218,7 +218,7 @@ const COMPACT_INSTRUCTION = [
   "## Files and code sections",
   "## Errors and fixes",
   "## Problem solving",
-  "## All user messages", 
+  "## All user messages",
   "## Pending tasks",
   "## Current work",
   "## Next step",
@@ -594,7 +594,7 @@ export class Agent {
       supportedParameters: undefined as string[] | undefined,
       maxConsecutiveToolErrors: 5,
       maxTurnsPerRound: 200,
-      maxAuditRejects: 3, 
+      maxAuditRejects: 3,
       maxConsecutiveIdleRounds: 50,
       onError: "stop",
       retryDelayMs: 60_000,
@@ -662,7 +662,7 @@ export class Agent {
     try {
       text = readFileSync(this.memoryFile, "utf8");
     } catch {
-      return ""; 
+      return "";
     }
     if (!text.trim()) return "";
     const MAX_CHARS = 1_400;
@@ -711,7 +711,7 @@ export class Agent {
   private async refreshSkills(): Promise<void> {
     try {
       const stamp = await skillRootsFingerprint(this.skillRoots);
-      if (stamp === this.skillsStamp) return; 
+      if (stamp === this.skillsStamp) return;
       this.skillsCache = await currentSkills(this.toolCtx);
       this.skillsStamp = stamp;
     } catch {
@@ -758,7 +758,7 @@ export class Agent {
   async setModelPricing(p?: { prompt: number; completion: number; cacheRead?: number | undefined }): Promise<void> {
     const wasUndefined = !this.modelPricing;
     this.modelPricing = p;
-    if (!p || !wasUndefined) return; 
+    if (!p || !wasUndefined) return;
     try {
       const events = await readEvents(this.log.filePath);
       let cost = 0;
@@ -866,7 +866,7 @@ export class Agent {
   }
 
   private parkForTool(reason: string): boolean {
-    if (this.parkedByTool) return true; 
+    if (this.parkedByTool) return true;
     if (this.status !== "running") return false;
     if (this.pendingPrompts.length > 0) return false;
     this.parkedByTool = true;
@@ -1159,7 +1159,7 @@ export class Agent {
     try {
       wsText = await fs.readFile(legacy, "utf8");
     } catch {
-      return; 
+      return;
     }
     const existing = await this.readGoalStoreRaw();
     if (existing === null) await fs.writeFile(this.goalFile, wsText, "utf8");
@@ -1179,7 +1179,7 @@ export class Agent {
     try {
       legacy = (await fs.readFile(from, "utf8")).trim();
     } catch {
-      return; 
+      return;
     }
     if (!legacy) {
       await fs.rm(from, { force: true }).catch(() => {});
@@ -1226,7 +1226,7 @@ export class Agent {
     }
     const prefix: TeapotEvent[] = [];
     for (let cur: TeapotEvent | undefined = tip; cur; cur = cur.parent ? byId.get(cur.parent) : undefined) {
-      if (prefix.some((p) => p.id === cur!.id)) break; 
+      if (prefix.some((p) => p.id === cur!.id)) break;
       prefix.push(cur);
     }
     prefix.reverse();
@@ -1443,7 +1443,7 @@ export class Agent {
     if (tIdx === -1) throw new Error("prompt is not on this agent's current lineage");
 
     const kept = lineage.slice(0, tIdx);
-    const dropped = lineage.slice(tIdx); 
+    const dropped = lineage.slice(tIdx);
 
     const msgs = await rebuildMessagesFrom(kept, this.imagesDir);
     msgs.push({ role: "user", content: text });
@@ -1470,21 +1470,21 @@ export class Agent {
   private async quiesceForHistoryEdit(): Promise<void> {
     if (!this.stopRequested) {
       this.stopRequested = true;
-      this.abort?.abort(); 
-      this.toolAbort.abort(); 
-      this.wake?.(); 
+      this.abort?.abort();
+      this.toolAbort.abort();
+      this.wake?.();
       try {
         await this.settled();
       } catch {
       }
       this.parkedByTool = false;
-      this.pendingPrompts = []; 
+      this.pendingPrompts = [];
       this.stopRequested = false;
       if (this.toolAbort.signal.aborted) {
         this.toolAbort = new AbortController();
         (this.toolCtx as { signal: AbortSignal }).signal = this.toolAbort.signal;
       }
-      this.bgExits = []; 
+      this.bgExits = [];
     }
   }
 
@@ -1811,7 +1811,7 @@ export class Agent {
           at: Date.now() - (this.pendingPrompts.length - i),
           ...(p.images?.length ? { images: p.images.slice(0, 8) } : {}),
         })),
-      todo: this.todo.slice(0, 32_000), 
+      todo: this.todo.slice(0, 32_000),
       parent: this.opts.parent,
       awaiting: this.awaitingUser,
       ...(this.awaitingUser && this.pendingQuestionId ? { pendingQuestionId: this.pendingQuestionId } : {}),
@@ -1919,7 +1919,7 @@ export class Agent {
 
   cancelPrompt(promptId: string): string | null {
     const i = this.pendingPrompts.findIndex((p) => p.id === promptId);
-    if (i === -1) return null; 
+    if (i === -1) return null;
     const [p] = this.pendingPrompts.splice(i, 1);
     if (!p) return null;
     void this.log
@@ -1985,7 +1985,7 @@ export class Agent {
 
   private onBackgroundJobExitQueued(info: { id: string; code: number | null; cmd: string; durationMs: number; outputTail: string }): void {
     this.bgExits.push(info);
-    if (this.bgExits.length > 32) this.bgExits.shift(); 
+    if (this.bgExits.length > 32) this.bgExits.shift();
     bus.emit("update", { kind: "agent-update", agentId: this.opts.id } satisfies BusEvent);
     /**
      * Wake the agent, but NEVER for a round with nothing to report.
@@ -2053,9 +2053,9 @@ export class Agent {
     if (this.status === "running" && !pendingStop) return;
     this.stopRequested = false;
     this.stopSeq++;
-    this.awaitingUser = false; 
+    this.awaitingUser = false;
     void this.enqueue(async () => {
-      await this.ensureReady(); 
+      await this.ensureReady();
       this.setStatus("running", reason);
       this.stats.startedAt ??= new Date().toISOString();
     });
@@ -2064,7 +2064,7 @@ export class Agent {
 
   stop(reason = "stopped by user"): void {
     this.stopRequested = true;
-    this.parkedByTool = false; 
+    this.parkedByTool = false;
     this.abort?.abort();
     this.toolAbort.abort();
     killBgShells(this.toolCtx.cwd);
@@ -2213,7 +2213,7 @@ export class Agent {
             await this.handleFinish(
               JSON.stringify({ goalComplete: true, summary: report }),
             );
-            finished = true; 
+            finished = true;
           }
         }
         if (finished) this.consecutiveIdleRounds = 0;
@@ -2441,7 +2441,7 @@ export class Agent {
           }
           if (this.stopRequested) break;
           this.setStatus("running", "retrying");
-          continue; 
+          continue;
         }
         this.setStatus("error", msg.slice(0, 300));
         return;
@@ -2606,7 +2606,7 @@ export class Agent {
         this.messages.push({ role: "user", content: msg });
         return "next";
       }
-      this.pendingSubReport = ""; 
+      this.pendingSubReport = "";
       await this.answerMeta(call, "(completion submitted for audit)");
       await this.handleFinish(call.function.arguments);
       try {
@@ -2986,7 +2986,7 @@ export class Agent {
           bus.emit("update", {
             kind: "llm-delta",
             agentId: this.opts.id,
-            sessionId: this.currentSession, 
+            sessionId: this.currentSession,
             text: s.text,
             reasoning: s.reasoning,
           } satisfies BusEvent);
@@ -3044,7 +3044,7 @@ export class Agent {
               event: "overflow-recovered",
               attempt,
             });
-            guard--; 
+            guard--;
             continue;
           }
         }
@@ -3154,7 +3154,7 @@ export class Agent {
                 "[harness] If you are done, call finish() with a summary for your parent so it receives your report. Otherwise continue the task.",
             });
           }
-          continue; 
+          continue;
         }
         return finished;
       }
@@ -3184,7 +3184,7 @@ export class Agent {
           callId: call.id,
           name: call.function.name,
           args: safeParse(call.function.arguments),
-          argsRaw: call.function.arguments, 
+          argsRaw: call.function.arguments,
         });
         const t0 = Date.now();
         let result: Awaited<ReturnType<typeof executeTool>>;
@@ -3310,7 +3310,7 @@ export class Agent {
   }
 
   private reloadAgentsMd(): string | null {
-    if (!this.agentsMdLoaded) return null; 
+    if (!this.agentsMdLoaded) return null;
     const fresh = this.readAgentsMd();
     if (!fresh) return null;
     if (fresh === this.agentsMd) return null;
@@ -3391,7 +3391,7 @@ export class Agent {
       const m = this.messages[i]!;
       const text = String(m.content ?? "").trim();
       if (!text) continue;
-      if (m.role === "user") break; 
+      if (m.role === "user") break;
       const who = m.role === "assistant" ? "worker" : m.role;
       lines.push(`${who}: ${text.replace(/\s+/g, " ").slice(0, 400)}`);
     }
@@ -3404,7 +3404,7 @@ export class Agent {
     const recent: string[] = [];
     for (let i = this.messages.length - 1; i >= 0 && recent.length < 6; i--) {
       const m = this.messages[i]!;
-      if (m.role === "user") continue; 
+      if (m.role === "user") continue;
       const text = String(m.content ?? "").trim();
       if (!text || PLACEHOLDER_TEXT.test(text)) continue;
       if (HARNESS_ACK.test(text)) continue;
@@ -3703,7 +3703,7 @@ export class Agent {
     const activityOk =
       this.activityChars >= (this.opts.progressMinChars ?? 0) ||
       this.turnsSinceProgress >= (this.opts.progressMaxQuietTurns ?? 0);
-    if (!elapsedOk || !activityOk) return; 
+    if (!elapsedOk || !activityOk) return;
     if (this.nudgedAtTurn === this.stats.turns) return;
     this.progressRequestedThisRound = true;
     this.lastProgressAt = Date.now();
@@ -3850,7 +3850,7 @@ export class Agent {
   }
 
   private async maybePrune(force = false): Promise<number> {
-    const est = this.contextSizeForBudgeting(); 
+    const est = this.contextSizeForBudgeting();
     const budget = this.opts.contextTokenBudget;
     if (!budget) return 0;
     const pruneShare = this.opts.shortContext ? SHORT_PRUNE_AT_SHARE : PRUNE_AT_SHARE;
@@ -3900,7 +3900,7 @@ export class Agent {
   }
 
   private async maybeCompact(force = false, keepFraction?: number): Promise<void> {
-    const before = this.contextSizeForBudgeting(); 
+    const before = this.contextSizeForBudgeting();
     if (this.opts.shortContext) await this.maybePrune();
     if (!force && before < (this.opts.contextTokenBudget ?? 0)) return;
     if (!force && this.opts.autoCompact === false) return;
@@ -3937,7 +3937,7 @@ export class Agent {
       });
       return;
     }
-    delete this.lastUsage; 
+    delete this.lastUsage;
 
     const keepTokens = keepFraction !== undefined
       ? Math.max(1, Math.floor((this.opts.contextTokenBudget ?? 0) * keepFraction))
@@ -3967,7 +3967,7 @@ export class Agent {
      */
     if (cut < 0 && this.messages.length > 2) cut = this.messages.length - 1;
     cut = this.safeCut(cut);
-    if (cut <= 0) return; 
+    if (cut <= 0) return;
 
     let old = this.messages.slice(0, cut);
     const oldCount = old.length;
@@ -4010,7 +4010,7 @@ export class Agent {
         tokensBefore: before,
         messages: oldCount,
         reason: force ? "manual" : "auto",
-        worthSummarizing, 
+        worthSummarizing,
         updating: Boolean(previousSummary),
       });
       try {
@@ -4055,7 +4055,7 @@ export class Agent {
               const shrinkable = isContextOverflow(e) && attempt < SUMMARIZE_OVERFLOW_RETRIES;
               if (!shrinkable) throw e;
               const smaller = this.safeCut(Math.max(1, Math.floor(old.length * SUMMARIZE_SHRINK)));
-              if (smaller <= 0 || smaller >= old.length) throw e; 
+              if (smaller <= 0 || smaller >= old.length) throw e;
               await this.log.append("system_note", this.currentSession, this.currentBranch, {
                 event: "compaction-summarize-overflow",
                 attempt: attempt + 1,
@@ -4076,7 +4076,7 @@ export class Agent {
         }
         this.compactPhase = "harvesting";
         bus.emit("update", { kind: "compaction-progress", agentId: this.opts.id, phase: "harvesting" } satisfies BusEvent);
-        if (summary) await this.harvestLessons(summary); 
+        if (summary) await this.harvestLessons(summary);
       } catch (err) {
         await this.log.append("error", this.currentSession, this.currentBranch, {
           message: `compaction summarize failed, falling back to truncation: ${(err as Error).message}`,
@@ -4092,7 +4092,7 @@ export class Agent {
             event: "context-compaction-skipped",
             reason: "summarize failed and no safe prefix to truncate",
           });
-          return; 
+          return;
         }
         droppedCount = halfCut;
         this.messages = [
@@ -4298,7 +4298,7 @@ export class Agent {
         },
       ],
       allToolSpecs(),
-      undefined, 
+      undefined,
       onDelta
         ? (s: { text: string; reasoning: string }) => onDelta(s.text)
         : undefined,
@@ -4420,7 +4420,7 @@ export class Agent {
     });
     this.log.seedBranch(newBranch, fromEvent);
     this.currentBranch = newBranch;
-    this.messages = [...this.messages]; 
+    this.messages = [...this.messages];
     return { session: this.currentSession, branch: newBranch };
   }
 
@@ -4541,7 +4541,7 @@ async function rebuildMessagesFrom(list: TeapotEvent[], imagesDir: string): Prom
     "read_memory", "set_memory", "add_memory", "forget_memory", "list_skills", "get_todo", "set_todo",
     "get_feedback", "add_feedback", "record_decision", "get_decisions",
   ]);
-  const openCalls = new Map<string, string>(); 
+  const openCalls = new Map<string, string>();
   const assistantCalls = new Map<string, { function: { name: string; arguments: string } }>();
   const rememberAssistantCalls = (m: ChatMessage) => {
     if (Array.isArray(m.tool_calls))

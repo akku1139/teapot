@@ -22,7 +22,7 @@ export function editorConfigFor(targetPath: string): EditorConfigEol {
   const dirs: string[] = [];
   let dir = path.dirname(path.resolve(targetPath));
   for (;;) {
-    dirs.push(dir); 
+    dirs.push(dir);
     const parent = path.dirname(dir);
     if (parent === dir) break;
     dir = parent;
@@ -39,7 +39,7 @@ export function editorConfigFor(targetPath: string): EditorConfigEol {
       continue;
     }
     applicable.push({ dir: d, text });
-    if (/^\s*root\s*=\s*true\s*$/im.test(text)) break; 
+    if (/^\s*root\s*=\s*true\s*$/im.test(text)) break;
   }
 
   let out: EditorConfigEol = NONE;
@@ -79,7 +79,7 @@ function parseSections(text: string): Section[] {
       sections.push(current);
       continue;
     }
-    if (!current) continue; 
+    if (!current) continue;
     const eq = line.indexOf("=");
     if (eq === -1) continue;
     const key = line.slice(0, eq).trim().toLowerCase();
@@ -111,7 +111,7 @@ function globToRegExp(glob: string, anchored: boolean): RegExp {
           i += 1;
         }
       } else {
-        out += "[^/]*"; 
+        out += "[^/]*";
       }
       continue;
     }

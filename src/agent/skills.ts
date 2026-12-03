@@ -14,7 +14,7 @@ export async function skillRootsFingerprint(
     try {
       st = await fs.stat(root.dir);
     } catch {
-      parts.push("-"); 
+      parts.push("-");
       continue;
     }
     parts.push(`${st.mtimeMs}:${st.size}`);
@@ -80,7 +80,7 @@ export function parseSkillMd(text: string): ParsedSkill {
           parts.push("");
           continue;
         }
-        if (!/^\s/.test(l)) break; 
+        if (!/^\s/.test(l)) break;
         parts.push(l.trim());
       }
       i = j - 1;
@@ -88,7 +88,7 @@ export function parseSkillMd(text: string): ParsedSkill {
       if (joined) meta[key] = joined;
       continue;
     }
-    if (raw === "") continue; 
+    if (raw === "") continue;
     meta[key] = unquote(raw);
   }
   return { meta, body: (m[2] ?? "").trim() };
@@ -113,25 +113,25 @@ export function foreignSkillRoots(workspace?: string): { dir: string; source: st
   };
   if (workspace) {
     for (const rel of [
-      path.join(".agents", "skills"), 
+      path.join(".agents", "skills"),
       path.join(".claude", "skills"),
       path.join(".codex", "skills"),
       path.join(".cursor", "skills"),
       path.join(".gemini", "skills"),
-      path.join(".github", "skills"), 
+      path.join(".github", "skills"),
       path.join(".opencode", "skills"),
     ]) {
       add(path.join(workspace, rel));
     }
   }
   if (home) {
-    add(path.join(home, ".agents", "skills")); 
+    add(path.join(home, ".agents", "skills"));
     for (const rel of [
       [".claude", "skills"],
       [".codex", "skills"],
       [".cursor", "skills"],
       [".gemini", "skills"],
-      [".copilot", "skills"], 
+      [".copilot", "skills"],
       [".config", "opencode", "skills"],
     ]) {
       add(path.join(home, ...rel));
@@ -163,7 +163,7 @@ async function walkSkills(
   try {
     entries = await fs.readdir(dir, { withFileTypes: true });
   } catch {
-    return; 
+    return;
   }
   const here = path.join(dir, SKILL_FILE);
   let hereText: string | null = null;

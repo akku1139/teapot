@@ -110,7 +110,7 @@ export class McpRegistry {
   recordSuccess(name: string, tools: McpServerState["tools"]): void {
     this.bump();
     const st = this.servers.get(name);
-    if (!st) return; 
+    if (!st) return;
     st.status = "connected";
     st.tools = tools;
     st.lastError = undefined;

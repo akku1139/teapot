@@ -53,7 +53,7 @@ const EVENTS = [
   { id: "e2", seq: 2, ts: "2026-01-01T10:00:05Z", session: "alpha-s1", branch: "br0", parent: "e1",
     type: "message", data: { content: "hi there\n\n- one\n- two", final: true } },
   { id: "e3", seq: 3, ts: "2026-01-01T10:00:09Z", session: "alpha-s1", branch: "br0", parent: "e2",
-    type: "tool_call", data: { callId: "c1", name: "bash", args: { 
+    type: "tool_call", data: { callId: "c1", name: "bash", args: {
       command: "echo SHIKI_MARKER --flag=value --another-flag=value2 --third-flag=value3 --fourth-flag=value4 --fifth-flag=value5 --sixth" } } },
   { id: "e4", seq: 4, ts: "2026-01-01T10:00:10Z", session: "alpha-s1", branch: "br0", parent: "e3",
     type: "tool_result", data: { callId: "c1", name: "bash", result: "file.txt", ok: true, durationMs: 12 } },
@@ -158,7 +158,7 @@ function apiResponse(url: string) {
 let fetchCount = 0;
 const requestedUrls: string[] = [];
 
-const WS_EVENTS: unknown[] = []; 
+const WS_EVENTS: unknown[] = [];
 /**
  * The APP's socket — not "the last one opened".
  *
@@ -979,7 +979,7 @@ console.log("deep render ok: feed rows present");
   const btns = [...w.document.querySelectorAll(".copybtn")];
   if (!btns.length) fail("no Copy buttons rendered on the timeline (#52)");
   const btn = btns[0];
-  btn.click(); 
+  btn.click();
   await sleep(250);
 
   if (!execCommandCalls)
@@ -1094,7 +1094,7 @@ console.log("deep render ok: feed rows present");
       data: JSON.stringify({
         kind: "event",
         agentId: AGENT.id,
-        event: { agent: AGENT.id, ...event }, 
+        event: { agent: AGENT.id, ...event },
       }),
     });
   const last = PENDING_EVENTS.at(-1);
@@ -1115,7 +1115,7 @@ console.log("deep render ok: feed rows present");
   const form = ta.closest("form");
   form.dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
   await waitFor("echo appears once", () => bodyText().split("queued while running").length - 1 === 1);
-  await new Promise((r) => setTimeout(r, 150)); 
+  await new Promise((r) => setTimeout(r, 150));
 
   const occurrences = bodyText().split("queued while running").length - 1;
   if (occurrences !== 1) {
@@ -1460,7 +1460,7 @@ console.log("deep render ok: feed rows present");
       console.error("#send-scroll check: .feed missing");
       process.exit(1);
     }
-    let CONTENT = 5000; 
+    let CONTENT = 5000;
     let viewport = 700;
     let top = 0;
     Object.defineProperty(feed, "scrollHeight", { configurable: true, get: () => CONTENT });
@@ -1496,7 +1496,7 @@ console.log("deep render ok: feed rows present");
     }
     console.log("deep render ok: sending does not move a reader who is reading history (#send-scroll)");
 
-    top = CONTENT - viewport; 
+    top = CONTENT - viewport;
     feed.dispatchEvent(new w.Event("scroll", { bubbles: true }));
     await new Promise((r) => setTimeout(r, 60));
 
@@ -1531,7 +1531,7 @@ console.log("deep render ok: feed rows present");
     for (let step = 0; step < 3; step++) {
       const beforeWheel = top;
       top = Math.max(0, top - 200);
-      CONTENT += 150; 
+      CONTENT += 150;
       feed.dispatchEvent(new w.Event("scroll", { bubbles: true }));
       await new Promise((r) => setTimeout(r, 60));
       if (top >= beforeWheel) {
@@ -3597,7 +3597,7 @@ console.log("deep render ok: feed rows present");
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const fail = (msg: string) => { console.error(`#18 REGRESSION: ${msg}`); process.exit(1); };
   const origFetch = globalThis.fetch;
-  const THIRD = { ...AGENT, id: "gamma", workspace: AGENT.workspace }; 
+  const THIRD = { ...AGENT, id: "gamma", workspace: AGENT.workspace };
   const GAMMA_SUB = { ...AGENT, id: "gamma-sub", parent: "gamma", workspace: AGENT.workspace };
   const DELTA = { ...AGENT, id: "delta", workspace: "/tmp/ws" };
   const DELTA_SUB = { ...AGENT, id: "delta-sub", parent: "delta", workspace: "/tmp/other-project" };
@@ -3766,7 +3766,7 @@ console.log("deep render ok: feed rows present");
   if (soloHeader.querySelector(".wscount"))
     fail(`a single-chat project must not show a count badge: ${soloHeader.textContent}`);
 
-  soloHeader.click(); 
+  soloHeader.click();
   await sleep(150);
   const collapsedHeader = headerFor("/tmp/other-project");
   if (!collapsedHeader) fail("collapsing removed the header — no way to reopen (#18)");
@@ -3781,7 +3781,7 @@ console.log("deep render ok: feed rows present");
   if ([...w.document.querySelectorAll(".agent-item")].some((el) => /beta/.test(el.textContent)))
     fail("beta's chat should be hidden while its group is collapsed (#18)");
 
-  collapsedHeader.click(); 
+  collapsedHeader.click();
   await sleep(150);
   if (![...w.document.querySelectorAll(".agent-item")].some((el) => /beta/.test(el.textContent)))
     fail("reopening must bring beta's chat back (#18)");
@@ -3799,7 +3799,7 @@ console.log("deep render ok: feed rows present");
       (b) => /toggle details panel/.test(b.getAttribute("title") ?? ""),
     );
     if (!toggle) failW("no ▤ details-panel toggle found");
-    if (!bar()?.classList.contains("open")) toggle.click(); 
+    if (!bar()?.classList.contains("open")) toggle.click();
     await sleepW(80);
     if (!bar()?.classList.contains("open")) failW("could not open the panel on a wide screen");
     if (w.document.querySelector(".rightbarbackdrop"))
@@ -3807,7 +3807,7 @@ console.log("deep render ok: feed rows present");
     const head = w.document.querySelector(".rightbarhead");
     if (head && w.document.defaultView.getComputedStyle(head).display !== "none")
       failW("the drawer-only ✕ row is visible on a wide screen");
-    toggle.click(); 
+    toggle.click();
     await sleepW(80);
     if (bar()?.classList.contains("open")) failW("the ▤ toggle no longer closes the panel");
     if (w.document.querySelector(".rightbarbackdrop"))
@@ -3852,7 +3852,7 @@ if (Number(process.env.SMOKE_WIDTH ?? 1440) <= 1100) {
     drawer().appendChild(filler);
     await sleep(30);
     const el = drawer();
-    el.scrollTop = el.scrollHeight; 
+    el.scrollTop = el.scrollHeight;
     w.dispatchEvent(new w.Event("scroll", { bubbles: true }));
     await sleep(60);
     const head = w.document.querySelector(".rightbarhead");

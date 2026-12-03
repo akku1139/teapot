@@ -229,7 +229,7 @@ export class AcpAdapter {
           return this.fail(id ?? null, METHOD_NOT_FOUND, `unknown method: ${method}`);
       }
     } catch (err) {
-      if (isNotification) return; 
+      if (isNotification) return;
       return this.fail(id ?? null, INTERNAL_ERROR, (err as Error).message);
     }
   }
@@ -259,7 +259,7 @@ export class AcpAdapter {
     const p = (params ?? {}) as { sessionId?: string; cwd?: string; mcpServers?: unknown };
     const id = String(p.sessionId ?? "");
     const existing = this.sessions.get(id);
-    if (existing) return null; 
+    if (existing) return null;
     const cwd = p.cwd ? path.resolve(String(p.cwd)) : this.defaultCwd;
     const agent = await this.master.addAgent(
       { id, workspace: cwd } as never,
@@ -288,7 +288,7 @@ export class AcpAdapter {
     if (!text) return this.fail(id, INVALID_PARAMS, "prompt must contain text");
 
     this.turnUpdates.set(id, { sessionId: s.id });
-    this.cancelled.delete(s.id); 
+    this.cancelled.delete(s.id);
     const abort = new AbortController();
     const stream = this.streamTurn(s.id, abort.signal).catch(() => {});
     try {
@@ -296,7 +296,7 @@ export class AcpAdapter {
       if (s.agent.status !== "running") s.agent.start("acp prompt");
       await s.agent.settled();
       abort.abort();
-      await stream; 
+      await stream;
       return this.ok(id, { stopReason: this.cancelled.has(s.id) ? "cancelled" : "end_turn" });
     } catch (err) {
       return this.fail(id, INTERNAL_ERROR, (err as Error).message);

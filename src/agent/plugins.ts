@@ -235,7 +235,7 @@ export async function loadPlugins(
       .map((e) => e.name)
       .sort();
   } catch {
-    return { plugins, errors }; 
+    return { plugins, errors };
   }
   for (const name of entries) {
     const p = path.join(dir, name);

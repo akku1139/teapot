@@ -18,10 +18,10 @@ export const flatSessionLayout: Migration = {
     for (const name of names) {
       if (!name.endsWith(".jsonl")) continue;
       const id = name.slice(0, -".jsonl".length);
-      if (!id || id.includes("/") || id.includes("..")) continue; 
+      if (!id || id.includes("/") || id.includes("..")) continue;
       const legacy = path.join(ctx.dataDir, name);
       const target = path.join(root, id);
-      if (existsSync(target)) continue; 
+      if (existsSync(target)) continue;
       mkdirSync(target, { recursive: true });
       renameSync(legacy, path.join(target, "chat.jsonl"));
       ctx.log(`${name} → sessions/${id}/chat.jsonl`);
