@@ -547,7 +547,7 @@ function startBackgroundShell(
 ): string {
   const map = bgMapFor(ctx.cwd);
   for (const [id, sh] of map) {
-    if (sh.exited && Date.now() - sh.startedAt > 30 * 60_000 && !map.delete(id)) void id;
+    if (sh.exited && Date.now() - sh.startedAt > 30 * 60_000) map.delete(id);
   }
   const id = `bg${++bgSeq}`;
   const shellSpec = toolShell();

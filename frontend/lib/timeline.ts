@@ -369,7 +369,6 @@ export function buildTimelineWithCount(input: TimelineInput): {
    * a duplicate of one that is on screen. (Hiding it used to be the fix for "queued HARNESS prompts rendered twice", and
    * it created the opposite hole — a prompt whose echo had just been removed showed nothing at all for a frame.)
    */
-  void stillPendingIds;
   const visible = dropInvisibleRows(awaiting, input, EMPTY_IDS);
   const resequenced = resequencePrompts(visible, lifecycle);
   const echoes = drawnEchoes.map(input.echo);

@@ -23,7 +23,10 @@ export const serverQueuedCount = (a: QueueViews | undefined | null): number => {
  * Prompts queued by another client are drawn as queue rows too, so the timeline is the whole story; the server's raw
  * count is deliberately unused here (`serverQueuedCount` stays for callers that need the raw number).
  */
-export const queuedBadgeCount = (opts: { sameSession: boolean; echoCount: number }): number => {
-  void opts.sameSession;
-  return opts.echoCount;
-};
+export const queuedBadgeCount = (opts: { sameSession: boolean; echoCount: number }): number =>
+  /**
+   * `sameSession` is accepted and NOT read: the badge counts this session's echoes either way, and a caller that has to know
+   * which session it is asking about is a caller that would pass the wrong one. It stays in the shape so the call sites keep
+   * saying which session they mean.
+   */
+  opts.echoCount;

@@ -4358,7 +4358,6 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
              * actually changed) and `restoreAfterBoxChange` (the viewport changed). Both refuse to correct toward
              * an anchor that no longer describes the top row, which during a scroll is every frame.
              */
-            void cause;
             ledger = null;
             /**
              * The PREVIOUS top has to be read before `lastSample` is overwritten.

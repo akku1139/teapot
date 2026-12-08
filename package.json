@@ -52,27 +52,27 @@
     "lint:fast": "oxlint src frontend test scripts"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.4",
-    "@modelcontextprotocol/client": "^2.3.1",
+    "@hono/node-server": "^2.1.11",
+    "@modelcontextprotocol/client": "^2.4.0",
     "@mozilla/readability": "^0.6.0",
     "@solidjs/vite-plugin": "^3.0.1",
-    "@solidjs/web": "^2.0.3",
-    "happy-dom": "^20.14.5",
+    "@solidjs/web": "^2.0.5",
     "hono": "^5.0.0",
-    "openai": "^7.30.1",
-    "ws": "^8.22.0",
-    "zod": "^4.6.5"
+    "openai": "^7.71.0",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.4",
+    "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
-    "oxlint": "^1.95.0",
-    "oxlint-tsgolint": "^7.0.2008",
-    "shiki": "^4.5.0",
-    "solid-js": "^2.0.3",
+    "happy-dom": "^21.0.4",
+    "oxlint": "^1.97.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "shiki": "^4.6.1",
+    "solid-js": "^2.0.5",
     "typescript": "^7.0.2",
-    "vite": "^8.3.4"
+    "vite": "^8.4.1"
   }
 }

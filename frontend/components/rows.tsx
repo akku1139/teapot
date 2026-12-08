@@ -186,8 +186,6 @@ export function ToolRow(props: { e: Ev; prev?: Ev | undefined; res?: () => Ev | 
    */
   const derived = createMemo(
     () => {
-  const r = res();
-  void r;
   let label = name;
   let hint: string | null = "";
   let body: JSX.Element = argsBlock();
