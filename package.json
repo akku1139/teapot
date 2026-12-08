@@ -58,7 +58,7 @@
     "@solidjs/vite-plugin": "^3.0.1",
     "@solidjs/web": "^2.0.3",
     "happy-dom": "^20.14.5",
-    "hono": "^4.13.13",
+    "hono": "^5.0.0",
     "openai": "^7.30.1",
     "ws": "^8.22.0",
     "zod": "^4.6.5"
