@@ -17,9 +17,16 @@ import { spawnSync } from "node:child_process";
 import { readdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { mkdtempInRootSync, testTmpRoot } from "./helpers/tmp-root.ts";
 
-const HELPER = path.resolve(import.meta.dirname, "helpers", "tmp-root.ts");
+/**
+ * The helper's location as a FILE URL, not a path.
+ *
+ * `import` of a bare Windows path fails with `ERR_UNSUPPORTED_ESM_URL_SCHEME … Received protocol 'd:'` — the runner read
+ * `D:\…` as a URL whose scheme is the drive letter. MEASURED as three Windows-only failures of this file.
+ */
+const HELPER = pathToFileURL(path.resolve(import.meta.dirname, "helpers", "tmp-root.ts")).href;
 const BASE = path.join(tmpdir(), "teapot-tests");
 
 /** run a snippet in a child whose tmp root is whatever the helper gives it */
