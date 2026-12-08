@@ -126,7 +126,8 @@ To only run what a platform can support (Windows CI), use
 `pnpm test:portable`. POSIX-only suites opt out explicitly with
 `markPosixOnly("reason")` from `test/helpers/posix-only.ts` — never by filename.
 
-Test artifacts all live under ONE root (`<TMPDIR>/teapot-tests`, or `$TEAPOT_TEST_TMP`):
+Test artifacts live under `<TMPDIR>/teapot-tests`, and **each test PROCESS gets its own directory
+there** (`p<pid>-<random>`), or under `$TEAPOT_TEST_TMP` when a run wants to collect them:
 
 ```sh
 pnpm test:tmp      # report what is there (dry run)
@@ -139,7 +140,21 @@ Never create a fixture with a bare `mkdtemp(path.join(os.tmpdir(), …))` — us
 impossible to clean up without guessing by name, and guessing is how a tidying
 script deletes somebody else's data (measured: 2006 stray fixture dirs, 439 MB).
 
-- **The helper now REMOVES what it hands out — do not rely on `test:clean` for a normal run.**
+- **A fixed shared root is a shared resource with no owner.** It used to be `<TMPDIR>/teapot-tests` for
+  every run on the machine, so two runs (a second checkout, a CI matrix leg, an agent verifying a
+  release) wrote into the same directory and one run's cleanup deleted the other's fixtures mid-test.
+  MEASURED: that directory left owned by another uid at mode 700 made **752** tests fail with
+  `EACCES: permission denied, mkdtemp` while the product code was fine. The parent is now minted per
+  process, which also means anything still under it when the process exits was left by THIS run.
+
+- **A leak FAILS the run.** The per-process root makes a leak invisible otherwise — nothing will ever
+  look at that directory again — so the exit hook checks what is left after removing what the helpers
+  own, and exits 1 naming the offenders. MEASURED on its first run it found a real one: a test that
+  made a symlink BESIDE its owned directory. That is why the check runs BEFORE the cleanup (removing
+  owned dirs deletes the root and takes the evidence with it) and why it ignores directories the
+  helpers own (without that, every tidy run reported its own fixtures).
+
+- **The helper REMOVES what it hands out — do not rely on `test:clean` for a normal run.**
   `mkdtempInRoot` / `mkdtempInRootSync` register each directory they create and delete it on
   process exit, which fires however the run ends (including a failing assertion). So a test
   that uses the helper leaks nothing, and `pnpm test:clean` is for the case a process was
@@ -152,7 +167,8 @@ script deletes somebody else's data (measured: 2006 stray fixture dirs, 439 MB).
   deleting them (195 MB on its own). Making cleanup *possible* is not the same as making it
   *happen*; moving the responsibility into the helper is what closed it.
 
-  MEASURED after the change: a full `pnpm test` leaves 0 directories / 0 bytes.
+  MEASURED after the change: a full `pnpm test` leaves 0 directories / 0 bytes, and the leak check
+  reports nothing.
 
   An earlier rule also asked each test file to clean up in a `finally`. Enforcing that found
   **32 offenders** — which is the wrong shape of fix, because it makes correctness depend on
