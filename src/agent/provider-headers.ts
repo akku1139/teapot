@@ -9,6 +9,7 @@ export function providerHeaders(baseUrl: string, sessionId?: string): Record<str
       };
     }
     if (sessionId && /(^|\.)opencode\.ai$/i.test(host)) return { "x-opencode-session": sessionId };
+    if (sessionId && /(^|\.)commandcode\.ai$/i.test(host)) return { "CommandCode-Session-Id": sessionId };
     return {};
   } catch {
     return {};
