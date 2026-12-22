@@ -3479,6 +3479,22 @@ export class Agent {
     const completesGoal = args.goalComplete !== false;
     if (completesGoal && this.goal.status !== "done") {
       /**
+       * A goal that was never SET is nothing to audit (#316).
+       *
+       * `goal` starts as `{ text: "", status: "active" }`, so "not done" was true for a session with no objective at all:
+       * `finish(goalComplete=true)` ran the auditor against an empty objective and could reject a completion claim about a
+       * goal the operator never set. `paused` is handled the same way — no audit, the summary is still appended.
+       */
+      if (!this.goal.text.trim()) {
+        /**
+         * Nothing to audit — but the completion claim is still accepted, the way a goal with no verification contract is:
+         * the summary is the operator's to read, and the status moves to done (there is no objective to hold open).
+         */
+        await this.setGoalStatus("done", "agent");
+        await this.appendFinalMessage(args);
+        return;
+      }
+      /**
        * A PAUSED goal is not the agent's to complete.
        *
        * `paused` means the operator took the goal off the agent's hands, so a `finish(goalComplete)`
