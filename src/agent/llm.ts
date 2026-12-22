@@ -318,7 +318,10 @@ function sanitize(messages: ChatMessage[], supported?: string[]): Record<string,
       return withReasoning({ ...rest, content: parts }, reasoningSpelling(supported));
     }
     if ((m.role === "user" || m.role === "assistant") && !m.content) {
-      return { ...m, content: m.tool_calls?.length ? "(tool call)" : "(no content)" };
+      return withReasoning(
+        { ...m, content: m.tool_calls?.length ? "(tool call)" : "(no content)" },
+        reasoningSpelling(supported),
+      );
     }
     if (m.role === "tool" && typeof m.content !== "string") {
       return { ...m, content: String(m.content ?? "(no output)") };

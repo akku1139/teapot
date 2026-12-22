@@ -169,3 +169,40 @@ async function captureWith(
   if (!body) throw new Error("the request must have been made");
   return (body as { messages: Record<string, unknown>[] }).messages;
 }
+
+test("an assistant turn with EMPTY content still spells its thinking (#314)", async () => {
+  /**
+   * A tool-calling turn with no prose, and an interrupted partial that only streamed thinking, both have `content: ""`.
+   * `sanitize()` returns early for those to fill the placeholder the API requires — and that early return skipped
+   * `withReasoning`, so the turn went out with our internal `reasoning` key and NO `reasoning_content` at all.
+   *
+   * MEASURED on the operator's own log: 1,521 assistant messages carry empty content + reasoning + tool calls, so this was
+   * the shape of nearly every turn — the model lost its previous thinking on the next request, which is "中断->プロンプト->
+   * 思考 をすると最新の思考が消失する" (#314).
+   */
+  const sent = await capture([
+    { role: "user", content: "go" },
+    {
+      role: "assistant",
+      content: "",
+      reasoning: "I should read the parser first",
+      tool_calls: [{ id: "t1", type: "function", function: { name: "read_file", arguments: "{}" } }],
+    },
+    { role: "tool", tool_call_id: "t1", content: "file body" },
+    { role: "user", content: "carry on" },
+  ]);
+  const a = sent.find((m) => m.role === "assistant");
+  assert.equal(a?.content, "(tool call)", "the API still needs a string there");
+  assert.equal(a?.reasoning_content, "I should read the parser first", "the thinking must travel under the provider's spelling");
+  assert.equal("reasoning" in (a ?? {}), false, "and our internal field must not leak");
+
+  // the interrupted partial (no tool calls, no prose) takes the same branch
+  const partial = await capture([
+    { role: "user", content: "go" },
+    { role: "assistant", content: "", reasoning: "thought so far" },
+    { role: "user", content: "again" },
+  ]);
+  const p = partial.find((m) => m.role === "assistant");
+  assert.equal(p?.reasoning_content, "thought so far");
+  assert.equal("reasoning" in (p ?? {}), false);
+});
