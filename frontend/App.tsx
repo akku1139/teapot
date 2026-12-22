@@ -18,6 +18,7 @@ import {
 } from "./lib/live-buffer";
 import { buildTimelineWithCount, type TimelineEvent, type PendingEchoLike } from "./lib/timeline";
 import { isPlaceholderDetail } from "./lib/goal-timeline";
+import { currentModelLabel } from "./lib/model-tile";
 import { Card } from "./components/card";
 import { BgJobsPanel, type BgJob } from "./components/bg-jobs";
 import { NotifPanel, type Notif as NotifRow } from "./components/notif-panel";
@@ -4966,7 +4967,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
                 }}
               >apply</button>
             </div>
-            <div class="meta">current: {sel()!.model}</div>
+            <div class="meta">current: {currentModelLabel(sel()!.model, sel()!.reasoningEffort)}</div>
             <Show when={modelSpec()}>
               <div class="meta" style="color:var(--fg)">{modelSpec()}</div>
             </Show>

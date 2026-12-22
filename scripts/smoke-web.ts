@@ -38,6 +38,7 @@ const AGENT = {
   },
   model: "test/big-model",
   provider: "openrouter",
+  reasoningEffort: "high",
   pendingPrompts: 0,
   todo: "",
   parent: "",
@@ -432,6 +433,26 @@ for (const marker of ["turns", "tokens", "compacted"]) {
   }
 }
 console.log("deep render ok: runtime stats visible, nothing folded");
+
+/**
+ * The model tile names the effort as well as the model (#319).
+ *
+ * "右パネルの model タイルで `current: deepseek/deepseek-v4.1-flash (high)` と reasoning effort も付ける". The effort is
+ * part of what the agent runs with, and the snapshot already carries it — the tile just printed the model alone.
+ */
+{
+  const panel = [...document.querySelectorAll(".rightbar")].at(-1);
+  const meta = [...(panel?.querySelectorAll(".meta") ?? [])].map((n) => (n.textContent ?? "").trim());
+  if (!meta.some((t) => t.includes("current: test/big-model"))) {
+    console.error(`#319 check: the model tile is missing — vacuous (metas: ${JSON.stringify(meta.slice(0, 4))})`);
+    process.exit(1);
+  }
+  if (!meta.includes("current: test/big-model (high)")) {
+    console.error(`#319 REGRESSION: the model tile omits the reasoning effort: ${JSON.stringify(meta.find((t) => t.startsWith("current:")))}`);
+    process.exit(1);
+  }
+  console.log("deep render ok: the model tile shows the model AND its reasoning effort (#319)");
+}
 
 if (!(await waitFor("file tree", () => bodyText().includes("README.md")))) process.exit(1);
 console.log("deep render ok: file tree present");
