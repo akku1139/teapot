@@ -70,14 +70,18 @@ export function feedCandidates(input: TimelineInput): TimelineEvent[] {
       const content = String(e.data?.content ?? "");
       const reasoning = String(e.data?.reasoning ?? "");
       /**
-       * A message that carries THINKING and no text is a row.
+       * A message that carries THINKING is a row whatever else is true of it.
        *
-       * That is the shape of a tool-calling turn: the model reasons, then calls a tool, so the server logs `content: ""`
-       * beside the `reasoning`. The reasoning is the only copy of that turn's thinking, so the row is kept.
+       * The reasoning is the only copy of that turn's thinking — a tool-calling turn logs `content: ""` beside it — so
+       * any filter that hides the MESSAGE hides the thinking with it. Two did: a `progressEcho` message (the reply to a
+       * progress request, whose report text the embed already shows) and the wire's `(tool call)` placeholder were
+       * dropped whole. MEASURED on one operator session: 21 progress echoes and 19 placeholder rows carried reasoning
+       * that never reached the timeline.
        */
+      if (reasoning.trim() !== "") return true;
       if (e.data?.progressEcho) return false;
       if (!e.data?.final && content.trim() === "(tool call)") return false;
-      return content.trim() !== "" || reasoning.trim() !== "" || !!e.data?.final;
+      return content.trim() !== "" || !!e.data?.final;
     }
     return true;
   });
