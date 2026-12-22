@@ -4856,6 +4856,55 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
   console.log("deep render ok: a row header shrinks its label and keeps its dim tail whole (#rowhead)");
 
 /**
+ * The tool card says how many lines it changed (#315).
+ *
+ * "edit_file や apply_patch などは行数差分をツールカードに出す … + が緑で - が赤かな テーマのカラーパレットをCSSで当てるのが理想".
+ * The count is in the HEADER (the diff body below is the change itself); the two halves are separate spans so each carries
+ * its own colour, and those colours are the palette's --ok/--err rather than two pastel hexes.
+ */
+{
+  const sock = appSocket();
+  sock?.onmessage?.({
+    data: JSON.stringify({
+      kind: "event",
+      agentId: AGENT.id,
+      event: {
+        agent: AGENT.id, id: "e-diffstat", session: AGENT.session,
+        seq: 9602, ts: "2026-01-01T11:30:02Z", branch: "br0", parent: null, type: "tool_call",
+        data: {
+          callId: "c-diffstat", name: "edit_file",
+          args: { path: "a.ts", old_text: "one\ntwo", new_text: "one\nTWO\nthree" },
+        },
+      },
+    }),
+  });
+  for (let i = 0; i < 30; i++) await new Promise((r) => requestAnimationFrame(() => r(null)));
+  const row = [...w.document.querySelectorAll(".feed .embed")].find((n) => (n.textContent ?? "").includes("a.ts"));
+  if (!row) {
+    console.error("#diffstat check: the edit_file row did not render — the fixture no longer reaches the state");
+    process.exit(1);
+  }
+  const stat = row.querySelector(".rowhead-stat");
+  if (!stat) {
+    console.error(`#diffstat REGRESSION: the edit_file card has no diff stat: ${JSON.stringify((row.textContent ?? "").slice(0, 140))}`);
+    process.exit(1);
+  }
+  const add = stat.querySelector(".add")?.textContent ?? "";
+  const del = stat.querySelector(".del")?.textContent ?? "";
+  if (add !== "+2" || del !== "−1") {
+    console.error(`#diffstat REGRESSION: expected +2 −1 for that edit, got add=${JSON.stringify(add)} del=${JSON.stringify(del)}`);
+    process.exit(1);
+  }
+  const addColor = w.getComputedStyle(stat.querySelector(".add") as never).color;
+  const delColor = w.getComputedStyle(stat.querySelector(".del") as never).color;
+  if (!addColor || !delColor || addColor === delColor) {
+    console.error(`#diffstat REGRESSION: add and del must take different palette colours, got ${addColor} / ${delColor}`);
+    process.exit(1);
+  }
+  console.log("deep render ok: a tool card shows its +N −M line delta in the header (#diffstat)");
+}
+
+/**
  * A command that asked for `background` and then FINISHED inside the startup window is not a background job.
  *
  * The note used to be gated on the ARGUMENT (`isBg`), so this row rendered `runs in background — poll with

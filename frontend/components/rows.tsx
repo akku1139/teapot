@@ -24,6 +24,7 @@ import { authorOf, fmtK, fmtTs, oneLine, oneLineFull, rawOf, type Ev } from "../
 import { langForPath } from "../lib/shiki";
 import { formatToolOutput, outputLang } from "../lib/tool-output-lang";
 import { effectiveBashTimeout } from "../lib/bash-timeout";
+import { editStat, patchStat } from "../lib/diff-stat";
 
 /**
  * One renderer for the timeline's small notes — a label, optionally with a card under it.
@@ -188,6 +189,7 @@ export function ToolRow(props: { e: Ev; prev?: Ev | undefined; res?: () => Ev | 
     () => {
   let label = name;
   let hint: string | null = "";
+  let stat: { add: number; del: number } | undefined;
   let body: JSX.Element = argsBlock();
   /**
    * ONE rendering for "we ran an MCP tool", whichever route got us here.
@@ -323,7 +325,8 @@ export function ToolRow(props: { e: Ev; prev?: Ev | undefined; res?: () => Ev | 
       }
       case "edit_file": {
         label = argStr("path") || "(no path)";
-        hint = d.args?.replace_all === true ? "replace all" : "unique spot";
+        hint = d.args?.replace_all === true ? "replace all" : null;
+        stat = editStat(argStr("old_text"), argStr("new_text"));
         body = (
           <>
             {/* full text, for the same reason the output is: the card is already an explicit open,
@@ -347,6 +350,7 @@ export function ToolRow(props: { e: Ev; prev?: Ev | undefined; res?: () => Ev | 
           .map((l) => l.match(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/)?.[1])
           .filter(Boolean) as string[];
         label = files.length ? `${files.length} file${files.length > 1 ? "s" : ""}: ${oneLine(files.join(", "), 80)}` : "patch";
+        stat = patchStat(argStr("patch"));
         /**
          * Every line, with no per-line cut.
          *
@@ -504,7 +508,7 @@ export function ToolRow(props: { e: Ev; prev?: Ev | undefined; res?: () => Ev | 
     // `key` is what the memo's `equals` compares: the RESULT's identity plus the label. Two
     // runs that would build the same body must produce the same key, or the `<pre>` inside is
     // discarded and its scroll offset with it.
-    return { label, hint, body, key: `${res()?.id ?? "none"}|${label}|${hint ?? ""}` };
+    return { label, hint, stat, body, key: `${res()?.id ?? "none"}|${label}|${hint ?? ""}|${stat ? `${stat.add}/${stat.del}` : ""}` };
     },
     {
       equals: (a, b) => (a as { key?: string }).key === (b as { key?: string }).key,
@@ -529,6 +533,7 @@ export function ToolRow(props: { e: Ev; prev?: Ev | undefined; res?: () => Ev | 
           */}
         <RowHead
           bold={derived().label}
+          stat={derived().stat}
           actor={e.data?.actor ? String(e.data.actor) : undefined}
           dim={res() ? derived().hint || "" : staleDone() ? "(result missed)" : name === "bash" || effTimeout() ? undefined : "running…"}
           elapsedSince={!res() && !staleDone() && (name === "bash" || !!effTimeout()) ? e.ts : undefined}

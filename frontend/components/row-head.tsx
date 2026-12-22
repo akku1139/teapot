@@ -24,6 +24,8 @@ type RowHeadCommon = {
   actor?: string | undefined;
   /** a leading dim glyph (📌, 🔎) — its own slot, so it is never part of the ellipsised label */
   glyph?: string | undefined;
+  /** a `+N −M` line delta, its own slot (each half keeps its colour) — see #315 */
+  stat?: { add: number; del: number } | undefined;
 };
 export type RowHeadProps = RowHeadCommon & ({ bold: string; boldHtml?: never } | { boldHtml: string; bold?: never });
 
@@ -38,6 +40,16 @@ export function RowHead(props: RowHeadProps) {
       </Show>
       <Show when={props.actor}>
         <span class="rowhead-actor">@{String(props.actor)}</span>
+      </Show>
+      <Show when={props.stat && (props.stat.add > 0 || props.stat.del > 0)}>
+        <span class="rowhead-stat">
+          <Show when={props.stat!.add > 0}>
+            <span class="add">+{props.stat!.add}</span>
+          </Show>
+          <Show when={props.stat!.del > 0}>
+            <span class="del">−{props.stat!.del}</span>
+          </Show>
+        </span>
       </Show>
       <Show when={props.elapsedSince}>
         <span class="rowhead-dim">

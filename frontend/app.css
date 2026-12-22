@@ -1593,13 +1593,21 @@ html[data-bg-image="on"] .embed {
 }
 .embed summary > .rowhead-glyph,
 .embed summary > .rowhead-dim,
-.embed summary > .rowhead-actor {
+.embed summary > .rowhead-actor,
+.embed summary > .rowhead-stat {
   flex: 0 0 auto;
   white-space: nowrap;
   color: var(--dim);
   font-size: var(--text-xs);
 }
 .embed summary > .rowhead-actor { color: var(--warn); }
+/**
+ * The card's `+N −M` line delta (#315): added lines take the palette's ok colour, removed its err — the same two tokens
+ * every other green/red in the app uses, so a theme swap carries them too.
+ */
+.embed summary > .rowhead-stat { display: inline-flex; gap: var(--space-2); font-family: ui-monospace, Menlo, monospace; }
+.embed summary > .rowhead-stat .add { color: var(--ok); }
+.embed summary > .rowhead-stat .del { color: var(--err); }
 .embed summary > b,
 .embed summary > .meta {
   min-width: 0;
@@ -1703,12 +1711,16 @@ html[data-bg-image="on"] .embed {
   background: color-mix(in srgb, var(--bg-darkest) 35%, transparent);
   border: 1px solid var(--line);
 }
-.toolbody.del { border-left: 2px solid var(--err); color: #f0a5a6; background: #ed424514; }
-.toolbody.add { border-left: 2px solid var(--ok); color: #9fd8ae; background: #3ba55d14; }
+/**
+ * The diff body takes the palette's ok/err tokens (mixed, so the text stays readable on every theme) instead of two
+ * hard-coded pastel hexes that only matched the default one (#315).
+ */
+.toolbody.del { border-left: 2px solid var(--err); color: color-mix(in srgb, var(--err) 70%, var(--fg)); background: color-mix(in srgb, var(--err) 10%, transparent); }
+.toolbody.add { border-left: 2px solid var(--ok); color: color-mix(in srgb, var(--ok) 70%, var(--fg)); background: color-mix(in srgb, var(--ok) 10%, transparent); }
 .toolbody.patch { padding: 4px 8px; }
 .toolbody.patch .pline { white-space: pre-wrap; word-break: break-word; }
-.toolbody.patch .pline.add { color: #9fd8ae; background: #3ba55d14; border-left: 2px solid var(--ok); padding-left: 4px; }
-.toolbody.patch .pline.del { color: #f0a5a6; background: #ed424514; border-left: 2px solid var(--err); padding-left: 4px; }
+.toolbody.patch .pline.add { color: color-mix(in srgb, var(--ok) 70%, var(--fg)); background: color-mix(in srgb, var(--ok) 10%, transparent); border-left: 2px solid var(--ok); padding-left: 4px; }
+.toolbody.patch .pline.del { color: color-mix(in srgb, var(--err) 70%, var(--fg)); background: color-mix(in srgb, var(--err) 10%, transparent); border-left: 2px solid var(--err); padding-left: 4px; }
 .toolbody.patch .pline.meta { color: var(--dim); }
 
 /* ask_user question embed + tappable options */
