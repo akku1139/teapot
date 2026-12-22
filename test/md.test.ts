@@ -57,6 +57,20 @@ test("md: strikethrough, images, autolinks", () => {
   );
 });
 
+test("md: a link whose text is a code span keeps the span (#312)", () => {
+  /**
+   * Reported: `[`summary.ts`](url)` rendered as `<a …>0</a>` — the code span is placeholdered BEFORE the link rule runs, and the
+   * anchor stored that placeholder as its text; the single-pass expansion left it raw. The operator saw the sentinel digit as "0".
+   */
+  const out = renderMarkdown("[`summary.ts`](https://example.com/s.ts) では");
+  assert.match(
+    out,
+    /<a href="https:\/\/example\.com\/s\.ts"[^>]*><code>summary\.ts<\/code><\/a>/,
+    "the code span inside the link text must render as <code>",
+  );
+  assert.ok(!out.includes("\ue000") && !out.includes("\ue001"), "no placeholder may survive into the HTML");
+});
+
 test("md: task lists", () => {
   const out = renderMarkdown("- [ ] todo\n- [x] done");
   assert.match(out, /<input type="checkbox" disabled>/);

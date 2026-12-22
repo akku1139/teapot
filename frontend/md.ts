@@ -351,8 +351,17 @@ function renderEscaped(lines: string[]): string {
     s = s.replace(/(^|[^\w*])\*(?!\s)([^*\n]+?)\*(?![\w*])/g, "$1<em>$2</em>");
     s = s.replace(/(^|[^\w])_(?!\s)([^_\n]+?)_(?!\w)/g, "$1<em>$2</em>");
     s = s.replace(/~~([\s\S]+?)~~/g, "<del>$1</del>");
-    // eslint-disable-next-line no-control-regex
-    return s.replace(/\ue000(\d+)\ue001/g, (_, k) => codes[+k] ?? "");
+    /**
+     * A placeholder can resolve to text that carries ANOTHER placeholder (#312).
+     *
+     * The link rule runs AFTER the code spans, so `[`summary.ts`](url)` stored an anchor whose text was still the code span's
+     * placeholder — and the single pass below left it raw, so the row rendered that sentinel instead of `summary.ts`. Expand to
+     * a bounded fixpoint so nested placeholders resolve; the bound is what keeps a literal placeholder inside a code span from
+     * recursing forever.
+     */
+    const expand = (t: string, depth = 0): string =>
+      depth > 8 ? t : t.replace(/\ue000(\d+)\ue001/g, (_, k: string) => expand(codes[Number(k)] ?? "", depth + 1));
+    return expand(s);
   }
 }
 
