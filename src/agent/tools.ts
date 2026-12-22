@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, promises as fs, mkdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   discoverSkills,
@@ -243,10 +244,45 @@ async function currentOrNull(p: string): Promise<string | null> {
   return fs.readFile(p, "utf8").catch(() => null);
 }
 
-export function safeJoin(cwd: string, p: string): string {
+/**
+ * Roots a file tool may touch besides the workspace: the OS temp dir.
+ *
+ * `bash` can write anywhere, so the workspace boundary is a guard against a mis-typed path, not a sandbox — and scratch files
+ * legitimately belong in `/tmp`. Both spellings are listed because they are different directories on macOS (`/tmp` is a symlink
+ * to `/private/tmp`, while `os.tmpdir()` is the per-user `$TMPDIR`).
+ */
+function tempRoots(): string[] {
+  const out: string[] = [];
+  for (const t of [tmpdir(), "/tmp"]) {
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
+
+/** Is `target` inside `root`? `""` (the root itself) counts as inside. */
+function insideRoot(root: string, target: string): boolean {
+  const rel = path.relative(root, target);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+const realOr = (p: string): string => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+};
+
+/**
+ * Join `p` onto `cwd`, refusing anything that lands outside it — or outside any `extraRoots`.
+ *
+ * `extraRoots` is the temp dir for the FILE TOOLS only: an agent's scratch files legitimately live in `/tmp`, while the
+ * HTTP file-tree routes keep the workspace as their whole world.
+ */
+export function safeJoin(cwd: string, p: string, extraRoots: readonly string[] = []): string {
+  const roots = [...extraRoots];
   const abs = path.resolve(cwd, p);
-  const rel = path.relative(cwd, abs);
-  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+  if (!insideRoot(cwd, abs) && !roots.some((r) => insideRoot(r, abs))) {
     throw new Error(`path escapes workspace: ${p}`);
   }
   let real = abs;
@@ -285,18 +321,16 @@ export function safeJoin(cwd: string, p: string): string {
    * every fixture under it failed with `path escapes workspace via symlink` (measured on the macOS job, test/tools.test.ts).
    * The same shape appears on any Linux host with a symlinked home or a bind-mounted checkout.
    */
-  const realCwd = ((): string => {
-    try {
-      return realpathSync(cwd);
-    } catch {
-      return cwd;
-    }
-  })();
-  const relReal = path.relative(realCwd, real);
-  if (relReal.startsWith("..") || path.isAbsolute(relReal)) {
+  const realCwd = realOr(cwd);
+  if (!insideRoot(realCwd, real) && !roots.some((r) => insideRoot(realOr(r), real))) {
     throw new Error(`path escapes workspace via symlink: ${p}`);
   }
   return abs;
+}
+
+/** Workspace + the temp dir: what the built-in file tools may touch (#310). */
+function toolPath(cwd: string, p: string): string {
+  return safeJoin(cwd, p, tempRoots());
 }
 
 export interface BgShell {
@@ -1235,12 +1269,12 @@ async function applyPatch(patch: string, ctx: ToolContext): Promise<ToolResult> 
   const resolved: Resolved[] = [];
   try {
     for (const op of ops) {
-      const abs = safeJoin(ctx.cwd, op.path);
+      const abs = toolPath(ctx.cwd, op.path);
       if (seen.has(abs)) return { ok: false, result: `path touched twice in one patch: ${op.path}` };
       seen.add(abs);
       const r: Resolved = { op, abs };
       if (op.kind === "update" && op.movePath) {
-        r.absMove = safeJoin(ctx.cwd, op.movePath);
+        r.absMove = toolPath(ctx.cwd, op.movePath);
         if (r.absMove === abs) return { ok: false, result: `Move to: destination equals source (${op.path})` };
         seen.add(r.absMove);
       }
@@ -1434,7 +1468,8 @@ export const TOOLS: ToolDef[] = [
   {
     name: "read_file",
     description:
-      "Read a file from the workspace. Returns numbered lines (`N| ` prefixes are display-only — never copy them into edit_file). " +
+      "Read a file from the workspace — or from the temp dir (a path under /tmp), which the file tools may also touch. " +
+      "Returns numbered lines (`N| ` prefixes are display-only — never copy them into edit_file). " +
       "On an IMAGE (png/jpeg/gif/webp) the picture itself is attached to the result, so you can see it — do not decode bytes. " +
       "With `line_ids:\"hash\"` it instead returns `LINE:HASH| content` anchors (the hashline format used by other coding harnesses), " +
       "which edit_file accepts VERBATIM and re-verifies against the file — so prefer it when you intend to edit what you just read. " +
@@ -1445,7 +1480,7 @@ export const TOOLS: ToolDef[] = [
     parameters: {
       type: "object",
       properties: {
-        path: { type: "string", description: "Path relative to workspace root" },
+        path: { type: "string", description: "Path relative to workspace root, or an absolute path under the temp dir (/tmp)" },
         offset: { type: "number", description: "1-indexed start line (negative = from end)" },
         limit: { type: "number", description: "Max lines (or max matches in pattern mode)" },
         pattern: { type: "string", description: "JS regex — return only matching lines (+context) instead of the whole file" },
@@ -1497,7 +1532,7 @@ export const TOOLS: ToolDef[] = [
         return { ok: true, result: chunks.join("\n\n") };
       }
       if (args.fuzzy) return fuzzyRead(str(args.fuzzy), ctx, args as Record<string, unknown>);
-      const p = safeJoin(ctx.cwd, str(args.path));
+      const p = toolPath(ctx.cwd, str(args.path));
       let text: string;
       try {
         const probe = await looksBinary(p);
@@ -1612,7 +1647,8 @@ export const TOOLS: ToolDef[] = [
       "Create ONE new file, or replace a file's entire content (parent dirs auto-created). " +
       "Creating files as part of a larger batch of edits → one apply_patch instead. " +
       "Partial changes to an existing file → edit_file. " +
-      "Pass base_content (the bytes you read) when rewriting a file that may have changed under you — the write is refused rather than clobbering a concurrent edit.",
+      "Pass base_content (the bytes you read) when rewriting a file that may have changed under you — the write is refused rather than clobbering a concurrent edit. " +
+      "A path under the temp dir (/tmp) is allowed as well as one in the workspace.",
     parameters: {
       type: "object",
       properties: {
@@ -1636,7 +1672,7 @@ export const TOOLS: ToolDef[] = [
             ") — nothing was written",
         };
       }
-      const p = safeJoin(ctx.cwd, str(args.path));
+      const p = toolPath(ctx.cwd, str(args.path));
       const stale = staleGuard(str(args.path), args.base_content, await currentOrNull(p));
       if (stale) return stale;
       await fs.mkdir(path.dirname(p), { recursive: true });
@@ -1660,7 +1696,8 @@ export const TOOLS: ToolDef[] = [
       "wrong lines. IMPORTANT with anchors: they belong to the READ, so new_text must be PLAIN content with NO `N:HASH| ` " +
       "prefixes (they are stripped if sent, but sending them means old_text and new_text look identical). " +
       "Two or more changes (or a rename/delete) → use apply_patch instead. " +
-      "Pass base_content (the bytes you read) whenever the file may have changed under you — especially with replace_all, which otherwise rewrites occurrences that appeared after you read.",
+      "Pass base_content (the bytes you read) whenever the file may have changed under you — especially with replace_all, which otherwise rewrites occurrences that appeared after you read. " +
+      "A path under the temp dir (/tmp) is allowed as well as one in the workspace.",
     parameters: {
       type: "object",
       properties: {
@@ -1677,7 +1714,7 @@ export const TOOLS: ToolDef[] = [
       required: ["path", "old_text", "new_text"],
     },
     async run(args, ctx) {
-      const p = safeJoin(ctx.cwd, str(args.path));
+      const p = toolPath(ctx.cwd, str(args.path));
       let text = await readText(p);
       const stale = staleGuard(str(args.path), args.base_content, text);
       if (stale) return stale;
@@ -1827,13 +1864,13 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: "list_dir",
-    description: "List files under a directory of the workspace.",
+    description: "List files under a directory of the workspace (or of the temp dir, /tmp).",
     parameters: {
       type: "object",
       properties: { path: { type: "string", description: "default '.'" } },
     },
     async run(args, ctx) {
-      const p = safeJoin(ctx.cwd, str(args.path, "."));
+      const p = toolPath(ctx.cwd, str(args.path, "."));
       const entries = await fs.readdir(p, { withFileTypes: true });
       return {
         ok: true,

@@ -19,7 +19,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { symlink } from "node:fs/promises";
-import { useTempDir, useTempDirs } from "./helpers/tmp.ts";
+import { useOutsideDir, useTempDir, useTempDirs } from "./helpers/tmp.ts";
 import { executeTool, detectEol, splitEolLines, applyEol } from "../src/agent/tools.ts";
 
 const ctx = (cwd: string) => ({ cwd, defaultTimeoutMs: 5000, maxOutputBytes: 10_000 }) as never;
@@ -173,13 +173,18 @@ test("a one-line change on a large CRLF file stays a one-line diff (#84)", async
 });
 
 test("the symlink guard still holds with the new helpers in place (#74 regression)", async () => {
-  await useTempDirs(["p84s-", "p84so-"], async ([ws, out]) => {
-    await symlink(out!, `${ws}/esc`, "dir");
-    const r = await executeTool(
-      "write_file",
-      JSON.stringify({ path: "esc/pwned.txt", content: "x" }),
-      ctx(ws!),
-    );
-    assert.equal(r.ok, false, "EOL handling must not weaken the workspace guard (#74/#84)");
+  await useTempDirs(["p84s-"], async ([ws]) => {
+    /**
+     * The "outside" must be outside BOTH the workspace and the temp dir (#310) — a sibling under `/tmp` is allowed now.
+     */
+    await useOutsideDir("p84so-", async (out) => {
+      await symlink(out, `${ws}/esc`, "dir");
+      const r = await executeTool(
+        "write_file",
+        JSON.stringify({ path: "esc/pwned.txt", content: "x" }),
+        ctx(ws!),
+      );
+      assert.equal(r.ok, false, "EOL handling must not weaken the workspace guard (#74/#84)");
+    });
   });
 });

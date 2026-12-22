@@ -5,7 +5,7 @@ import { mkdir, readFile, chmod, writeFile as fsWrite, rm } from "node:fs/promis
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { executeTool, type ToolContext } from "../src/agent/tools.ts";
-import { useTempDir } from "./helpers/tmp.ts";
+import { useOutsideDir, useTempDir } from "./helpers/tmp.ts";
 import { markPosixOnly } from "./helpers/posix-only.ts";
 
 // #110: POSIX-only — runs POSIX commands through the bash tool; POSIX file modes.
@@ -58,9 +58,21 @@ test("edit_file rejects missing and non-unique matches", async () => {
 
 test("paths escaping the workspace are rejected", async () => {
   await withCtx(async (ctx) => {
-    const esc = await executeTool("write_file", JSON.stringify({ path: "../evil.txt", content: "no" }), ctx);
-    assert.equal(esc.ok, false);
-    assert.match(esc.result, /escapes workspace/);
+    /**
+     * The escape must leave BOTH the workspace and the temp dir, which is allowed (#310).
+     *
+     * `../evil.txt` used to be an escape because the test's own temp root is all there was; it now lands inside `/tmp`,
+     * which is exactly the case the file tools are allowed to write.
+     */
+    await useOutsideDir("esc-", async (outside) => {
+      const esc = await executeTool(
+        "write_file",
+        JSON.stringify({ path: path.join(outside, "evil.txt"), content: "no" }),
+        ctx,
+      );
+      assert.equal(esc.ok, false);
+      assert.match(esc.result, /escapes workspace/);
+    });
   });
 });
 

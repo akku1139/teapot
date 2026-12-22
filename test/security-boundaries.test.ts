@@ -19,7 +19,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { symlink, access } from "node:fs/promises";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { useTempDir, useTempDirs } from "./helpers/tmp.ts";
+import { useOutsideDir, useTempDir, useTempDirs } from "./helpers/tmp.ts";
 import path from "node:path";
 import { executeTool, safeJoin } from "../src/agent/tools.ts";
 import { sanitizeAgentId } from "../src/master.ts";
@@ -116,8 +116,15 @@ test("a symlink INSIDE the workspace still works (#74)", async () => {
 });
 
 /** two sibling temp roots, removed in a finally (#75: a bare mkdtemp leaked) */
+/**
+ * A workspace under the test temp root, and an "outside" that is genuinely outside every root a file tool may touch.
+ *
+ * The sibling-pair fixture this replaces put both under `/tmp` — which is now ALLOWED (#310), so an "escape" to it is no escape.
+ */
 async function twoRoots(fn: (ws: string, outside: string) => void | Promise<void>) {
-  await useTempDirs(["s-", "s-"], (dirs) => fn(dirs[0]!, dirs[1]!));
+  await useTempDirs(["s-"], async ([ws]) => {
+    await useOutsideDir("out-", (outside) => fn(ws!, outside));
+  });
 }
 /** named pair: a workspace and a sibling "outside" it, both cleaned up */
 async function withPair(
@@ -125,7 +132,9 @@ async function withPair(
   b: string,
   fn: (ws: string, outside: string) => Promise<void> | void,
 ): Promise<void> {
-  await useTempDirs([a, b], (dirs) => fn(dirs[0]!, dirs[1]!));
+  await useTempDirs([a], async ([ws]) => {
+    await useOutsideDir(b, (outside) => fn(ws!, outside));
+  });
 }
 
 /* ---------- #72: agent ids ---------- */
