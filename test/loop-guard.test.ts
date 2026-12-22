@@ -66,3 +66,21 @@ test("ordinary prose, lists and tables are not loops", () => {
   // a phrase used twice in an ordinary sentence is prose, and neither rule may fire on it
   assert.equal(isRepeatedThought("The cache is cold, and the cache is what makes the first request slow here."), false);
 });
+
+test("a repeated multi-line block is a loop too (#209 comment)", () => {
+  /**
+   * The reported sample: the model re-emitted one ~200-character XML-ish parameter block 68 times inside its reasoning.
+   *
+   * Two lines per block is what makes it a GAP: six single identical lines would already trip the line rule, and a unit of
+   * 30..120 characters was all the char rule looked at. A ~199-character block alternating with its call line slipped
+   * through both.
+   */
+  const block = [
+    '</rfl:parameter>call">',
+    'cd /home/ai-agent/work/project && dotnet test --filter "FullyQualifiedName~X" 2>&1 | grep -A25 "DIAG:" | head -40',
+  ].join("\n");
+  assert.ok(block.length > 120, `precondition: the block is longer than the 120 band (${block.length})`);
+  assert.equal(isRepeatedThought(Array(6).fill(block).join("\n")), true);
+  // and prose still is not: the same block twice is a quotation, not a loop
+  assert.equal(isRepeatedThought(Array(2).fill(block).join("\n")), false);
+});

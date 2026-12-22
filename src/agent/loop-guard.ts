@@ -69,10 +69,15 @@ export function isRepeatedThought(text: string | null | undefined, minLineRepeat
    * more insistent than anything prose produces. MEASURED against dense technical prose (which shares many short phrases with itself): a
    * 24-character block appears three times by coincidence, a 60-character block does not, so the short-block rule requires FIVE repeats
    * and the long-block rule three.
+   *
+   * The bands run to 240 characters because a reported runaway re-emitted a ~199-character block (an XML-ish parameter line plus its
+   * call line) 68 times, which the 30..120 bands could not see at all. A longer unit still needs three repeats — 12,124 messages from a
+   * real session, scanned with the extra band in place, produced no hit.
    */
   for (const [minLen, need] of [
     [30, 5],
     [60, 3],
+    [120, 3],
   ] as const) {
     if (tail.length < minLen * need) continue;
     for (let len = minLen; len <= minLen * 2; len++) {
