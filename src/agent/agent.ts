@@ -843,7 +843,8 @@ export class Agent {
   /**
    * Push a fresh snapshot to the UI.
    *
-   * `agent-update` is the only carrier of `bgRunning`, and it previously came from session-title writes only.
+   * `agent-update` is the ONLY carrier of the snapshot fields the panel draws — status, ctx, bgRunning, goal, todo — so
+   * a write to any of them has to come through here or the panel stays at whatever the last unrelated update carried.
    * Cheap: the snapshot is what the browser replaces on the other end anyway.
    */
   private emitSnapshotUpdate(): void {
@@ -1564,6 +1565,7 @@ export class Agent {
     this.auditAttempts = 0;
     await this.writeGoalFile();
     await this.log.append("goal", this.currentSession, this.currentBranch, { event: "set", text });
+    this.emitSnapshotUpdate();
   }
 
   async setTodo(text: string, by = "human"): Promise<void> {
@@ -1571,6 +1573,7 @@ export class Agent {
     this.todo = text;
     await fs.writeFile(this.todoFile, text, "utf8");
     await this.log.append("todo", this.currentSession, this.currentBranch, { event: "set", by });
+    this.emitSnapshotUpdate();
   }
 
   async updateTodoItems(
@@ -1657,6 +1660,7 @@ export class Agent {
         ...(changed.added.length ? { addedItems: changed.added } : {}),
         ...(changed.removed.length ? { removedItems: changed.removed } : {}),
       });
+      this.emitSnapshotUpdate();
     }
     const parts: string[] = [];
     if (matched) parts.push(`${matched} item(s) updated`);
@@ -1690,6 +1694,7 @@ export class Agent {
       status,
       by,
     });
+    this.emitSnapshotUpdate();
   }
 
   async setGoalVerify(verify: string): Promise<void> {
@@ -1700,6 +1705,7 @@ export class Agent {
       event: "verify-set",
       verify,
     });
+    this.emitSnapshotUpdate();
   }
 
   async setGoalAudit(verdict: "approved" | "changes-required", feedback: string): Promise<void> {
@@ -1729,6 +1735,7 @@ export class Agent {
        */
       feedback: feedback.slice(0, 20_000),
     });
+    this.emitSnapshotUpdate();
   }
 
   snapshot() {
