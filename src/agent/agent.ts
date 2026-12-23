@@ -4350,21 +4350,39 @@ export class Agent {
     const fn = this.opts.chatFn ?? chat;
     const prefix = this.buildMessages().slice(0, 1 + old.length);
     const instruction = COMPACT_INSTRUCTION + (previousSummary ? UPDATE_INSTRUCTION : "");
-    const res = await fn(
-      this.requestConfig({ oneOff: true }),
-      [
-        ...prefix,
-        {
-          role: "user" as const,
-          content: (previousSummary ? `${SUMMARY_OPEN}${previousSummary}${SUMMARY_CLOSE}\n\n` : "") + instruction,
-        },
-      ],
-      allToolSpecs(),
-      undefined,
-      onDelta
-        ? (s: { text: string; reasoning: string }) => onDelta(s.text)
-        : undefined,
-    );
+    const maxAttempts = 3;
+    const waits = this.opts.llmRetryWaitsMs ?? [5_000, 15_000, 30_000];
+    // #324: a compaction summarize is text-only — pass NO tools so a weak/free model cannot
+    // detour into a tool call — and retry transient empty/timeout responses the way a normal
+    // turn does (summarize bypasses llmCall's retry loop).
+    const res = await (async () => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await fn(
+            this.requestConfig({ oneOff: true }),
+            [
+              ...prefix,
+              {
+                role: "user" as const,
+                content: (previousSummary ? `${SUMMARY_OPEN}${previousSummary}${SUMMARY_CLOSE}\n\n` : "") + instruction,
+              },
+            ],
+            [],
+            undefined,
+            onDelta ? (s: { text: string; reasoning: string }) => onDelta(s.text) : undefined,
+          );
+        } catch (err) {
+          const name = (err as Error).name;
+          if (this.stopRequested || name === "StopRequested" || isContextOverflow(err)) throw err;
+          if (attempt >= maxAttempts) throw err;
+          const waitMs = waits[Math.min(attempt - 1, waits.length - 1)]!;
+          await this.log.append("system_note", this.currentSession, this.currentBranch, {
+            event: "llm-retry", attempt, waitMs, where: "summarize", error: String((err as Error).message).slice(0, 300),
+          });
+          await this.sleepInterruptible(waitMs);
+        }
+      }
+    })();
     if (res.usage) {
       const u = res.usage;
       this.stats.inputTokens += u.inputTokens ?? 0;
