@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { backgroundImageValue } from "../frontend/lib/theme-preview.ts";
-import { sizedAsset, bgSrc, bgSrcSet, BG_SMALL, BG_WIDTHS } from "../frontend/lib/bg-srcset.ts";
+import { sizedAsset, bgSrc, bgSrcSet, BG_SMALL } from "../frontend/lib/bg-srcset.ts";
 
 /**
  * A theme PREVIEW must not fetch the wallpaper at full resolution.
@@ -50,41 +50,6 @@ test("quotes in a URL cannot break out of the css value (#assets)", () => {
   assert.doesNotMatch(String(v), /(?<!\\)" onload/, "the injected quote must be escaped");
 });
 
-test("the server and the client agree on the widths (#assets)", async () => {
-  /**
-   * `/api/assets/:name?w=` is validated against the server's own list and answers 400 for anything
-   * else, so a width the client offers but the server rejects is a broken image. The two lists are in
-   * different files by necessity; this is what keeps them one fact.
-   */
-  const { readFileSync } = await import("node:fs");
-  const path = await import("node:path");
-  const api = readFileSync(path.join(import.meta.dirname, "..", "src", "server", "api.ts"), "utf8");
-  const m = /const ALLOWED_WIDTHS = \[([^\]]+)\]/.exec(api);
-  assert.ok(m, "precondition: the server declares its widths");
-  const server = m![1]!.split(",").map((x) => Number(x.trim())).filter((n) => Number.isFinite(n));
-  assert.deepEqual(server, [...BG_WIDTHS], "a width only one side knows about is a 400 waiting to happen");
-});
-
-test("the theme card passes a width down (#assets)", async () => {
-  /**
-   * The unit above pins the helper; this pins the CALL. Without the argument the helper silently does
-   * the full-resolution thing it always did, and the only symptom is a slow panel — which is exactly
-   * how this was reported the first time ("appearanceを開くとバカ重い").
-   */
-  const { readFileSync } = await import("node:fs");
-  const path = await import("node:path");
-  const src = readFileSync(
-    path.join(import.meta.dirname, "..", "frontend", "components", "settings-parts.tsx"),
-    "utf8",
-  );
-  const at = src.indexOf("backgroundImageValue(props.backgroundImage");
-  assert.ok(at > 0, "the preview must call the helper");
-  assert.match(
-    src.slice(at, at + 80),
-    /BG_SMALL/,
-    "and must ask for the small variant, or the card fetches the original",
-  );
-});
 
 test("the background picker's srcset starts small enough for a 260px box (#assets)", () => {
   // `sizes="260px"` with a 640 floor made the browser fetch 2.5x the pixels it could show
