@@ -58,33 +58,10 @@ const RAW_READ_BANNED = [
   /(readFileSync|readFile)\s*\([^)]*(?:\.\.\/)?(?:frontend|src)[^)]*\.tsx?["')]/,
 ];
 
-/**
- * RATCHET — files that already raw-read implementation when the blind spot above was closed.
- *
- * bgjobs-anchor.test.ts was removed as a forbidden source-match test and is deliberately NOT in
- * this set, so re-adding that shape fails the guard. The files below are the same pre-existing
- * legacy genre (a mix of regex source matches and tests that also drive real behaviour); they are
- * recorded here as the baseline, NOT approved. Do NOT add new files to this set — test behaviour,
- * the built bundle (scripts/smoke-web.ts), or an AST lint instead. Sweeping the legacy list is a
- * separate operator decision.
- */
-const RAW_READ_ALLOWLIST = new Set([
-  "audit-cap-keeps-queued-prompt.test.ts",
-  "compaction-stale-usage.test.ts",
-  "goal-pane-resize.test.ts",
-  "live-counter-reactivity.test.ts",
-  "mcp-alias-comma.test.ts",
-  "mcp-description-roundtrip.test.ts",
-  "mcp-oauth-verifier.test.ts",
-  "pending-echo-owner.test.ts",
-  "regression-fixes.test.ts",
-  "render-cache-bounded.test.ts",
-  "sidebar-collapse.test.ts",
-  "term-ps-dialect.test.ts",
-  "term-ps-parse.test.ts",
-  "theme-preview-uses-small-asset.test.ts",
-  "tool-pairing.test.ts",
-]);
+// Strict enforcement with NO grandfather list: every raw fs read of implementation source is
+// reported. Turning this on makes the pre-existing legacy source-match tests visible as a red
+// meta-test; they are swept (deleted where source-only, behaviour kept and the read removed where
+// mixed) in a follow-up. bgjobs-anchor.test.ts was the first removed violation.
 
 const testFiles = readdirSync(TEST_DIR).filter((f) => f.endsWith(".test.ts"));
 
@@ -101,7 +78,7 @@ test("no test asserts on implementation source (#meta)", () => {
       if (BANNED.some((re) => re.test(line))) {
         offenders.push(`${file}: ${line.trim().slice(0, 100)}`);
       }
-      if (RAW_READ_BANNED.some((re) => re.test(line)) && !RAW_READ_ALLOWLIST.has(file)) {
+      if (RAW_READ_BANNED.some((re) => re.test(line))) {
         offenders.push(`${file}: ${line.trim().slice(0, 100)}`);
       }
     }
