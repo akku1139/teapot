@@ -650,16 +650,20 @@ export default function App() {
    * The maximized composer is absolutely positioned over the whole column, which also covered the
    * session header. `top: var(--chan-head-h)` bounds it to the region BELOW the header (the feed /
    * composer area). Measured from the live header rather than hardcoded, because the header wraps to
-   * a second row on narrow widths (`flex-wrap`). The header's DOM parent is the `.channel` section —
-   * Solid's `<Show>` adds no wrapper element — so the custom property set there inherits to the composer.
+   * a second row on narrow widths (`flex-wrap`).
+   *
+   * Published on `documentElement`, not on `header.parentElement`: Solid's `<Show>`/fragment nesting
+   * makes the header's DOM parent an unreliable ancestor of the composer, and a custom property set
+   * there could fail to inherit to the absolutely-positioned composer — the var then fell back to
+   * `0px` and the box covered the header again (#301, still seen after the first fix). `:root` is an
+   * ancestor of every element, so the value always resolves.
    *
    * The ref returns the ResizeObserver disconnect as its cleanup: Solid calls it when the header
    * unmounts (the `sel()?.id` `<Show>` toggles the header against the "select an agent" fallback).
    */
   const trackChanHead = (el: HTMLElement | null): void | (() => void) => {
     if (!el) return;
-    const channel = el.parentElement;
-    const update = () => channel?.style.setProperty("--chan-head-h", `${el.offsetHeight}px`);
+    const update = () => document.documentElement.style.setProperty("--chan-head-h", `${el.offsetHeight}px`);
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
