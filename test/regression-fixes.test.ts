@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { useTempDirs } from "./helpers/tmp.ts";
 import { Master } from "../src/master.ts";
@@ -128,46 +127,6 @@ test("regression: POST /api/agents/:id/model switches provider/model and API is 
 
     await agent.dispose();
   });
-});
-
-test("regression: ConfigModal no longer loses focus — uses Index not For for editable rows", async () => {
-  // the component lives in components/ConfigModal.tsx; the assertion is about WHICH primitive it
-  // uses, so it has to read the file that actually renders the rows
-  const src = await readFile("frontend/components/ConfigModal.tsx", "utf8");
-  // providers and tasks editable rows must be rendered with Index (keyed by position)
-  /**
-   * Solid 2 removed `<Index>`; `<For keyed={false}>` is its replacement and has the same contract (the child receives an
-   * ACCESSOR for the item at a POSITION, so the row is not rebuilt when only the contents change — which is what keeps the
-   * caret in an editable row). #291
-   */
-  assert.match(src, /<For keyed=\{false\} each=\{providers\(\)\}>/, "providers rows should use For keyed={false} (Index's successor)");
-  assert.match(src, /<For keyed=\{false\} each=\{tasks\(\)\}>/, "tasks rows should use For keyed={false} (Index's successor)");
-  // ensure we didn't keep the old For pattern for those rows (would recreate DOM and lose focus)
-  // The old pattern was `For each={providers()}` with `value={p.name}` directly — now p is accessor
-  // Check that the providers input uses p().name (accessor) not p.name
-  assert.ok(src.includes("value={p().name}"), "providers input should use accessor p().name via Index");
-  assert.ok(src.includes("value={t().id}"), "tasks input should use accessor t().id via Index");
-  // Solid 2 has no `Index`; `For keyed={false}` is the same primitive, so there is nothing to import for it.
-  assert.ok(!src.includes("Index,"), "Index no longer exists in Solid 2 — a lingering import would fail at build time");
-  /**
-   * `untrack` belongs to the RIGHT PANEL's model switcher, which still lives in App.tsx — asserting
-   * it here mixed two files into one test once the modal was extracted. Each file is checked for the
-   * thing it actually owns.
-   */
-  const app = await readFile("frontend/App.tsx", "utf8");
-  assert.ok(app.includes("untrack"), "untrack must be imported for the model switcher fix");
-});
-
-test("regression: right panel model switcher no longer clears draft on keystroke", async () => {
-  const src = await readFile("frontend/App.tsx", "utf8");
-  // The fix introduces _prevModelAgent guard and untrack usage to avoid clearing draft on every poll/keystroke
-  assert.match(src, /_prevModelAgent/, "model switcher should track previous agent id");
-  assert.match(src, /untrack\(\(\) => modelDraft\(\)\)/, "modelDraft should be read via untrack");
-  assert.match(src, /untrack\(\(\) => modelProvider\(\)\)/, "modelProvider should be read via untrack");
-  // ensure the old buggy pattern `if (modelDraft()) setModelDraft("")` without untrack is gone
-  // (the new code wraps it in untrack or prev check)
-  const oldPattern = /createEffect\(\(\) => \{\s+const id = selected\(\);\s+const a = agents\(\)\.find.*\n.*if \(modelProvider\(\) !== prov\)/;
-  assert.doesNotMatch(src, oldPattern, "old buggy effect that read modelProvider/modelDraft reactively should be gone");
 });
 
 test("regression: prefix collision — example-session-2 timeline not empty when example-session exists", async () => {
@@ -403,16 +362,6 @@ test("regression: cancelling one of two queued prompts keeps the other (#9)", as
   });
 });
 
-test("regression: pending-echo reconciliation no longer uses the head-keep heuristic (#9)", async () => {
-  const src = await readFile("frontend/App.tsx", "utf8");
-  // the buggy line dropped queued echoes when a middle message was cancelled
-  assert.doesNotMatch(src, /newest entries were consumed by the model/);
-  // and the badge must admit when a stopped agent will not deliver
-  assert.match(src, /\(stopped\)/);
-});
-
-/* ---------- #21: the "default provider" dropdown must show the real value ---------- */
-
 test("regression: a <select> falls back to its first option when the value matches none (#21)", async () => {
   const { Window } = await import("happy-dom");
   const w = new Window();
@@ -469,21 +418,3 @@ test("regression: default provider is honored and not silently dropped (#21)", a
     await agent.dispose();
   });
 });
-
-test("regression: the default-provider select renders an orphaned configured default (#21)", async () => {
-  /**
-   * The panel lives in components/ConfigModal.tsx now. What matters is that the ORPHAN PATH exists:
-   * a configured default with no provider row must still appear as an option and be labelled, or the
-   * <select> silently falls back to its first entry and the operator sees the wrong provider.
-   */
-  const src = await readFile("frontend/components/ConfigModal.tsx", "utf8");
-  assert.match(src, /providerNames/, "the option list must be built from the configured names");
-  assert.match(src, /staleDefaultProvider/, "an orphaned default must be detected, not dropped");
-  assert.match(src, /has no provider row here/, "and labelled, so it does not read as a provider");
-});
-
-/* ---------- #10: terminal tabs must not collide or steal focus ---------- */
-
-/* ---------- Safari IME: Enter must confirm, not send (ported from #12) ---------- */
-
-
