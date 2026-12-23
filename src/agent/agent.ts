@@ -4369,13 +4369,13 @@ export class Agent {
     const instruction = COMPACT_INSTRUCTION + (previousSummary ? UPDATE_INSTRUCTION : "");
     const maxAttempts = 3;
     const waits = this.opts.llmRetryWaitsMs ?? [5_000, 15_000, 30_000];
-    // #324: a compaction summarize is text-only — pass NO tools so a weak/free model cannot
-    // detour into a tool call — and retry transient empty/timeout responses the way a normal
-    // turn does (summarize bypasses llmCall's retry loop).
+    // #324: summarize bypasses llmCall's retry loop, so retry transient empty/timeout here. Keep
+    // the conversation's tools (prefix-cache parity, #150); a reply with tool_calls but no text is
+    // an empty completion and is retried rather than accepted as an empty summary.
     const res = await (async () => {
       for (let attempt = 1; ; attempt++) {
         try {
-          return await fn(
+          const r = await fn(
             this.requestConfig({ oneOff: true }),
             [
               ...prefix,
@@ -4384,10 +4384,12 @@ export class Agent {
                 content: (previousSummary ? `${SUMMARY_OPEN}${previousSummary}${SUMMARY_CLOSE}\n\n` : "") + instruction,
               },
             ],
-            [],
+            allToolSpecs(),
             undefined,
             onDelta ? (s: { text: string; reasoning: string }) => onDelta(s.text) : undefined,
           );
+          if (!String(r.message.content ?? "").trim()) throw new Error("LLM API error: empty completion");
+          return r;
         } catch (err) {
           const name = (err as Error).name;
           if (this.stopRequested || name === "StopRequested" || isContextOverflow(err)) throw err;
