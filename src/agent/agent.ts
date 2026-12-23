@@ -11,7 +11,7 @@ import { turnAnchor } from "./timing.ts";
 import { isBareAcknowledgement } from "./ack.ts";
 import { claimsContextLimit, claimsOwnLimit, usageLine } from "./context-claim.ts";
 import { usageAfterLastCompaction } from "./restore-usage.ts";
-import { isPlaceholderContent } from "./sentinel.ts";
+import { isPlaceholderContent, isMalformedToolCall } from "./sentinel.ts";
 import { compactionNotice } from "./compaction-notice.ts";
 import { isDegenerateRepeat, isRepeatedThought } from "./loop-guard.ts";
 import { namesBlocker, reportsAttempt } from "./blocker.ts";
@@ -568,6 +568,8 @@ export class Agent {
   private activityChars = 0;
   private turnsSinceProgress = 0;
   private consecutiveToolErrors = 0;
+  private malformedNudgeSent = false;
+  private malformedNudges = 0;
   private consecutiveApiErrors = 0;
   private retrySleeping = false;
   private consecutiveIdleRounds = 0;
@@ -3246,8 +3248,39 @@ export class Agent {
               }
             : {}),
         });
-        this.consecutiveToolErrors = result.ok ? 0 : this.consecutiveToolErrors + 1;
-        if (this.consecutiveToolErrors >= (this.opts.maxConsecutiveToolErrors ?? 0)) {
+        if (result.ok) {
+          this.consecutiveToolErrors = 0;
+          this.malformedNudgeSent = false;
+        } else {
+          this.consecutiveToolErrors += 1;
+        }
+        const toolLimit = this.opts.maxConsecutiveToolErrors ?? 0;
+        const malformed =
+          !result.ok && isMalformedToolCall(call.function.arguments, result.result);
+        // #285: malformed/empty tool-call arguments are a stream/format problem, not a command
+        // failure. Correct once before the hard runaway stop so the model can re-issue valid,
+        // compact calls; the runaway backstop still fires if failures continue after the nudge.
+        const nudgeAt = Math.max(2, Math.min(3, toolLimit - 2));
+        if (
+          malformed &&
+          !this.malformedNudgeSent &&
+          this.malformedNudges < 2 &&
+          this.consecutiveToolErrors >= nudgeAt &&
+          this.consecutiveToolErrors < toolLimit &&
+          !this.stopRequested
+        ) {
+          this.malformedNudgeSent = true;
+          this.malformedNudges += 1;
+          const nudge = this.harnessMessage(
+            `[harness] Your last tool call did not arrive as valid arguments — the tool received empty or truncated JSON ` +
+              `(${result.result.slice(0, 160)}). This is a call-format/streaming problem, not a command failure. ` +
+              `Re-issue the SAME intent with COMPLETE, valid JSON. If you are writing a large file, split it into smaller chunks ` +
+              `(append/heredoc or the editor tools) and keep each arguments object short and properly closed; do not repeat the identical broken call.`,
+          );
+          await this.log.append("prompt", this.currentSession, this.currentBranch, { source: "harness", text: nudge });
+          this.messages.push({ role: "user", content: nudge });
+          this.consecutiveIdleRounds = 0;
+        } else if (this.consecutiveToolErrors >= toolLimit) {
           await this.log.append("system_note", this.currentSession, this.currentBranch, {
             event: "runaway-detected",
             failures: this.consecutiveToolErrors,

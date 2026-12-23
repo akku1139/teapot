@@ -21,3 +21,28 @@ export function isPlaceholderContent(content: unknown, hasToolCalls = false): bo
   if (hasToolCalls && t.length <= 4 && DEBRIS_RE.test(t)) return true;
   return false;
 }
+
+const INVALID_ARGS_RE =
+  /arguments were not valid JSON|not valid JSON|unexpected (?:end of JSON|token)|failed to parse|could not parse|empty (?:tool call|arguments)|invalid (?:tool call|arguments)/i;
+
+/**
+ * A failed tool call caused by malformed/empty/truncated ARGUMENTS (a model-output or stream
+ * problem), not the tool running and returning a command/execution error. The mtk oversized
+ * write_file corruption yielded empty `args` + truncated argsRaw and an executeTool
+ * "arguments were not valid JSON" result. Valid structured arguments that merely fail at
+ * runtime (a non-zero bash exit, a script printing JSON-ish text) are NOT dispatch parse failures.
+ */
+export function isMalformedToolCall(rawArgs: unknown, resultText: unknown): boolean {
+  const raw = String(rawArgs ?? "").trim();
+  if (raw) {
+    try {
+      const v = JSON.parse(raw);
+      // transport-level parse succeeded: a runtime result mentioning JSON is an execution result
+      return v === null || typeof v !== "object";
+    } catch {
+      return true; // truncated or garbled arguments JSON
+    }
+  }
+  // empty arguments: malformed only when the dispatcher reported an args/parse problem
+  return INVALID_ARGS_RE.test(String(resultText ?? ""));
+}
