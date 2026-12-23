@@ -1,48 +1,9 @@
 :root {
   --bg-darkest: #1a1c22; --bg-dark: #232630; --bg-mid: #2b2e39; --bg-light: #343845;
   --fg: #dcdee4; --dim: #9298a5; --muted: #6b7280; --line: #1d2027;
-  /**
-   * The boundary of a CONTROL (checkbox, input, button), as opposed to a hairline between blocks.
-   *
-   * `--line` is deliberately faint — it is a separator. Reusing it for a control's border makes an
-   * unchecked checkbox unreadable on a pale theme: MEASURED, ramune's `--line` is 1.05–1.34:1
-   * against its own four surfaces, so the box is a smudge rather than a target. This token falls
-   * back to `--line` (correct for the dark themes, where it already contrasts) and light themes
-   * override it with something that actually reads.
-   */
-  /**
-   * MEASURED: `#1d2027` — the same value as `--line` — is 1.04–1.40:1 against this palette's four
-   * surfaces, so it is not a boundary at all. That went unnoticed while the token was only used for
-   * an unchecked checkbox on LIGHT themes (which override it); the outline-button treatment made it
-   * load-bearing on dark ones too, and an outline button whose outline is invisible is a label with
-   * no affordance.
-   *
-   * `#7f8b9c` measures 3.38–4.93:1 here (the same value the `nord` preset already used), so the
-   * border reads as a control in every dark theme — including a CUSTOM dark theme, which is the
-   * case the presets' own overrides could never cover.
-   */
   --line-strong: #7f8b9c;
   --acc: #5865f2; --ok: #3ba55d; --warn: #faa81a; --err: #ed4245; --tool: #3ba0c9;
   --term-bg: #0d0e12; --term-fg: #dcdee4;
-
-  /* ============================================================
-   * DESIGN TOKENS
-   *
-   * The UI read as "企業製ソフト" because there was no SCALE. MEASURED before this
-   * block, app.css used 14 distinct font sizes (9, 10, 11, 11.5, 12, 12.5, 13,
-   * 13.5, 14, 15, 17, 20px), 13 distinct spacing values and 8 distinct radii.
-   * Each was picked by eye for its own rule, so nothing lined up with anything
-   * else and the page had no rhythm.
-   *
-   * These scales are taken from harnesses that get it right. `sst/opencode`
-   * (packages/ui/src/styles/theme.css) uses four type sizes (13/14/16/20), three
-   * line heights (130/150/180%) and a 5-step radius scale; `open-webui` drives its
-   * whole document from ONE text-scale multiplier instead of per-rule sizes.
-   *
-   * How to use them: a font size comes from `--text-*`, a gap or padding from
-   * `--space-*`, a corner from `--radius-*`. Inventing a new arbitrary px value in
-   * a new rule is exactly what created the original mess — add a step here instead.
-   * ============================================================ */
 
   /* type: four sizes plus the small one. `--text-sm` is the UI default (13px) —
      dense enough for a timeline, still comfortable at 100%. */
@@ -69,11 +30,6 @@
   --space-6: 16px;
   --space-7: 24px;
 
-  /* radii, following Misskey: `--MI-radius: 12px` is ONE generous value used for
-     its panels and controls, which is most of why its UI reads as friendly rather
-     than administrative. teapot defaulted to 6px everywhere — square enough to
-     look like a form, and the single biggest "corporate" cue after the type scale.
-     The steps below keep a small option for inline chips but move the DEFAULT up. */
   --radius-sm: 6px;
   --radius-md: 9px;
   --radius-lg: 12px;   /* the Misskey value: panels, cards, buttons */
@@ -91,21 +47,9 @@
   --shadow-sm: 0 1px 2px #0006;
   --shadow-lg: 0 8px 24px -6px #000a;
 
-  /* `"gg sans"` was first here — Discord's proprietary font, which exists on no
-     normal machine, so every glyph fell through to the generic stack and the UI
-     rendered in whatever the OS picked. A stack that actually RESOLVES looks far
-     more deliberate: Inter/Geist where installed (both are common on developer
-     machines), then the platform UI font. `system-ui` is last-but-one so Linux
-     without Inter still gets something better than a serif default. */
   font-family:
     "Inter", "Geist", "SF Pro Text", system-ui, -apple-system, "Segoe UI",
     "Helvetica Neue", Arial, sans-serif;
-  /* #102: `color-scheme` is what tells the browser to paint its OWN widgets in the
-     theme's palette — the unchecked checkbox box, the number spinners, scrollbars,
-     the select popup, autofill. `accent-color` (set below) only tints the CHECKED
-     state, and `background-color` cannot reach the UA's internal painting at all,
-     which is why the empty checkbox stayed white through every previous attempt at
-     this. `:root` is the dark theme, so this is the dark default. */
   color-scheme: dark;
 }
 
@@ -153,13 +97,6 @@
   --term-bg: #170f1d; --term-fg: #f0dfe4;
 }
 
-/**
- * Sakura — the operator's own `Sakura Dark (custom)` colour scheme, as a BUILT-IN.
- *
- * "configに `Sakura Dark (custom)` ってやつ置いてあるので、それの色使いを組み込みテーマにして (背景画像は入れない)".
- * The palette is copied verbatim from that theme (`#22131f` … `#f2558e`); only the wallpaper is left out, so this is a
- * colour scheme and not a picture.
- */
 [data-theme="sakura"] {
   --bg-darkest: #22131f; --bg-dark: #251322; --bg-mid: #311a2d; --bg-light: #3f213a;
   --fg: #f6eaf3; --dim: #bba6bd; --line: #402b43;
@@ -200,47 +137,9 @@
   --line-strong: #4a8aae;
 }
 * { box-sizing: border-box; }
-/**
- * A button's box must not move when its LABEL changes.
- *
- * MEASURED, headless Firefox, same font: swapping a button's label from `save settings` to
- * `✓ saved` changes its WIDTH 138px → 100px and leaves its HEIGHT at 33px, with `line-height`
- * either `normal` or `1`. So the glyph does NOT grow the line box here — an earlier note claiming
- * that was a guess, and correcting it matters because it pointed at the wrong property.
- *
- * The damage is from WIDTH: a shrinking button re-measures its flex line, the siblings re-flow, and
- * the row can wrap — which is what "the button grew vertically" looked like. Two consequences:
- *
- *   - `white-space: nowrap` so a longer label never wraps inside the button;
- *   - a STABLE width is the caller's job (`min-width` on buttons whose label changes), because a
- *     global fixed width would break every button that should size to its text.
- *
- * `line-height: 1` and flex centering are kept anyway: they make the vertical box independent of
- * the glyph, which is cheap insurance for emoji and CJK labels even though it was not the cause
- * here. This applies to EVERY button, so the fix does not have to be remembered per call site.
- */
-/**
- * ONE control height, for every button in the app.
- *
- * Heights used to come from each rule's own padding, so the same row held a 22px goal-status button, a 26px icon button and a
- * 28px "save goal" — reported repeatedly as "ボタンの高さが違う" (#254: "settings の providers にあるボタンとか、save goalとかは
- * ちゃんとした高さになってるのでCSS全体で統一すべき", plus the header's ▶ start against its neighbours, and the archive /
- * live-update buttons being a mystery).
- *
- * `--ctl-h` is 26px because that is what the SQUARE icon buttons already are: they must stay square (a one-character button
- * 2px wider than it is tall reads as lopsided), so the standard height is theirs and everything else meets it.
- */
 :root { --ctl-h: 26px; }
 
 button {
-  /**
-   * ONE height for every button, declared at the LOWEST specificity on purpose.
-   *
-   * A blanket rule is what keeps a new button from inventing its own padding-derived height (the report that started
-   * #254), and keeping it at `button` means any class may still opt out by declaring `height` itself — the settings menu
-   * row, a skill header, the small copy chip and the two square families below all do. A `:not(…)` chain here would beat
-   * those opt-outs and recreate the same bug from the other side.
-   */
   height: var(--ctl-h);
   line-height: 1;
   display: inline-flex;
@@ -248,130 +147,23 @@ button {
   justify-content: center;
   white-space: nowrap;
   font: inherit;
-  /**
-   * FLAT, with a brightness change on hover — deliberately nothing more.
-   *
-   * An earlier version added neumorphic depth (layered light/dark shadows, a 1px lift on hover, an
-   * inset press). It was reverted on sight: "影とhoverアニメーション消して、hover時に明るくするだけの
-   * 方がよかった". The lesson is worth keeping — depth effects read as decoration in a dense tool UI,
-   * and a control that moves under the cursor competes with the content it belongs to.
-   *
-   * So: no shadow, no transform, no will-change. Colour is the only affordance, which is also what
-   * keeps every button visually equal regardless of the surface it sits on.
-   */
   transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
-/**
- * Hover BRIGHTENS; the press settles slightly darker.
- *
- * `filter` rather than a colour value so it works on top of whatever background a given button
- * already has — the accent-filled primary action, a `--bg-light` secondary and a transparent icon
- * button all respond without this rule needing to know which it is.
- */
 button:hover:not(:disabled) { filter: brightness(1.12); }
 button:active:not(:disabled) { filter: brightness(0.95); }
 button:disabled { filter: none; }
-/**
- * WITH A WALLPAPER, buttons that opt IN become outlines rather than filled chips.
- *
- * Asked for as "背景透過入れてるときにUI上の各種ボタンをタイムラインの copy ボタンみたく細いボーダー
- * だけ出して中身を透過にしとくと見た目いいかも".
- *
- * AN ALLOWLIST, NOT A BLOCKLIST — this is the important part.
- *
- * The first version was `button:not(.copybtn):not(.qopt):not(.savebtn)…`, i.e. "every button,
- * except these". That is a list of things to remember, and it fails silently in the worst way: a
- * button class nobody added to it inherits the outline, so `.editbtn` ("✕ cancel") grew a hard-edged
- * 1px rectangle it never asked for — "角丸でも何でも無い枠線が出てる (テーマカードもcancelも枠線いらない
- * と思った)". The same shape hit `.themecard`, and would hit every button added later.
- *
- * Worse, the exclusions could not even be trusted: `.goalstate` and `.runbtn` are only ever built by
- * `class={"goalstate" + …}` expressions, so a `:not(.goalstate)` in a stylesheet is not visible
- * evidence of anything.
- *
- * So the rule is GLOBAL BY TAG, with the FEW exceptions named.
- *
- * Enumerating the classes that should be outlines is the same "list of things to remember" one
- * level down, and it failed the same way: `send` and `apply` are bare `<button type="submit">`
- * with NO class at all, so an allowlist covering `.iconbtn`/`.primarybtn`/… reached neither and
- * they kept their solid fill. Reported as "apply, sendボタンも背景色がある (というかボタンのコンポーネ
- * ント作ってない、もしくはグローバルにタグに当てるCSSは無いの?)" — the answer is that there should be,
- * and now there is.
- *
- * What is EXCLUDED is the small set of elements that are not text controls:
- *   - `.copybtn`   already had the thin-border form this is modelled on
- *   - `.qopt`      the `ask_user` option cards, which are the row's primary affordance
- *   - `.themecard` a preview tile, not a button shape
- *   - `.tprev*`    the preview's own simulated panels
- *   - `.tabx`      the ✕ inside a terminal tab: it sits ON a chip that is already an outline, so a
- *                  second border reads as a box inside a box — "ターミナルタブのバツボタンだけはボーダー
- *                  を消してほしい". It is a glyph on the tab, not a control with its own surface.
- * Everything else — including every bare `<button>` — becomes an outline.
- */
-/**
- * `:where()` keeps the exceptions from INFLATING THIS RULE'S SPECIFICITY.
- *
- * The same shape as `button:not(.copybtn):not(.qopt)…` scores (0,4,1) — `:not()` contributes its
- * argument — which meant every later state rule lost to it. MEASURED: a `runbtn danger` element
- * computed `border-color: rgb(127,139,156)` and `color: rgb(230,232,238)`, i.e. this base rule won
- * over a rule written specifically for `.danger`, and the stop button stayed a grey outline with
- * `background: var(--err)` still painted by the header's own rule.
- *
- * `:where()` always contributes ZERO, so the base is just `html[attr] button` = (0,1,2) and any
- * class-based state rule beats it on merit rather than on accident.
- */
 html[data-bg-image="on"] button:where(:not(.copybtn, .qopt, .themecard, .tabx)) {
   background-color: transparent;
   border: 1px solid var(--line-strong);
   color: var(--fg);
   border-radius: var(--radius-md);
 }
-/**
- * WITH A WALLPAPER, NO button keeps a fill. One rule, no exceptions to maintain.
- *
- * This is deliberately `!important`. The outline rule above uses `:where()`, which contributes ZERO
- * specificity, so ANY class-based fill beats it: `.iconbtn` (0,1,0), `.btnrow button` (0,1,1),
- * `.modal button:not(.iconbtn):not([class])` (0,3,1). MEASURED with the mode forced on: the settings
- * modal's `+ key` computed `color(srgb … / 0.94)` — `--bg-light` at 94% alpha, an opaque chip on a
- * translucent surface — and `✕` was a solid `rgb(237, 66, 69)`.
- *
- * The previous shape here was an exception list, and the operator rejected that design outright:
- * "そのCSS設計は悪い / html[data-bg-image="on"] のときは全buttonに対して透明化を当てるべき /
- * それならいちいち管理しなくて良いよね". They are right: a list of classes to keep in sync fails
- * silently the moment someone adds a button, and every earlier attempt at it in this file has had to
- * be repaired.
- *
- * So the MODE states its meaning in one place: nothing paints a background over the wallpaper.
- */
 html[data-bg-image="on"] button {
   background-color: transparent !important;
 }
-/**
- * …and HOVER puts a faint fill back, in the button's OWN colour.
- *
- * The two states use two channels, exactly as the rest of this file already does: normal is
- * border + text, hover adds a semi-transparent background. This has to be `!important` as well, or the
- * rule above would blank the hover fill too.
- *
- * `currentColor` rather than `--acc` is what keeps it exception-free: an accent button (save, ok, run,
- * the red ✕) tints in ITS colour without any rule knowing which button it is. That is the same shape
- * the action-button hover already used.
- */
 html[data-bg-image="on"] button:hover:where(:not(:disabled)) {
   background-color: color-mix(in srgb, currentColor 12%, transparent) !important;
 }
-/**
- * …and a button that WAS white-on-a-coloured-fill keeps its colour in the BORDER and the LABEL.
- *
- * The blanket rule above takes the fill away, so `color: #fff` has nothing to sit on. On a light theme
- * that is white text on a light surface — reported as "ask_userのボタンの文字が白くてライトテーマで視認性が
- * 消失しちゃった" for `.qopt`, and earlier as save/send buttons losing their accent.
- *
- * `.qopt` lives HERE rather than in the `:where(:not(...))` exception list on purpose: that list is for
- * elements that must not look like outlines at all (`.copybtn`, `.themecard`, the tab's ✕). An
- * `ask_user` option IS a control and should read as one — accent border, accent label, no slab — which is
- * the same treatment the save/send buttons get.
- */
 html[data-bg-image="on"] button.cfgsave,
 html[data-bg-image="on"] .composer button,
 html[data-bg-image="on"] button.qopt {
@@ -385,12 +177,6 @@ html[data-bg-image="on"] .cfgrow button.danger {
   color: var(--err);
 }
 
-/**
- * The ACTION buttons keep the accent in their BORDER, not their fill.
- *
- * A filled chip is exactly the solid tile the outline treatment exists to avoid, and these are the
- * buttons an operator looks at most. The hierarchy survives as colour on the border and the label.
- */
 html[data-bg-image="on"] button.primarybtn,
 html[data-bg-image="on"] button.okbtn,
 html[data-bg-image="on"] button.savebtn,
@@ -404,44 +190,12 @@ html[data-bg-image="on"] button.okbtn {
   border-color: var(--ok);
   color: var(--ok);
 }
-/**
- * The STOP state: a red BORDER, not a red rectangle.
- *
- * Two things made this lose before, and both are the reason it is written the long way:
- *
- *   1. the base rule's `:not()` chain scored (0,4,1), so a plainer selector here lost outright;
- *   2. `.chan-head .runbtn.danger { background: var(--err) }` is declared LATER in this file, and
- *      its `background` SHORTHAND resets every background longhand.
- *
- * MEASURED before: a `danger` header button computed `rgba(0,0,0,0)` background, a grey border and
- * `--fg` text — "startボタンはいい感じになったのに、stopボタンが全面赤で塗りつぶされてる".
- */
 html[data-bg-image="on"] .chan-head .runbtn.danger,
 html[data-bg-image="on"] button.runbtn.danger {
   border: 1px solid var(--err);
   color: var(--err);
   background: transparent;
 }
-/**
- * HOVER fills faintly and tints the border — the other half of the two-channel scheme.
- *
- * This rule was LOST when the block around it was rewritten (the same rewrite that produced the
- * ring-only active state), so transparent buttons stopped responding to the pointer at all.
- * Reported as a regression: "前バージョンでは透明なボタンをhoverしたら半透明な背景色が出てたのに、
- * 今は出てない".
- *
- * `filter: brightness()` — the shared hover — does nothing to a button with no background, so this
- * states the tint explicitly. The same exclusion chain as the base rule is required, or hover would
- * paint the theme cards and the primary actions too.
- */
-/**
- * The ACTION buttons are excluded here and get their OWN hover below.
- *
- * They are declared earlier, so a generic `--acc` hover beat their colour and a green ✓
- * save could turn blue under the pointer — reported as "背景画像のあるテーマでsave tasks (緑色)を
- * hoverするとなぜか青色になる". A state colour that only holds when the pointer is elsewhere is not a
- * state colour.
- */
 html[data-bg-image="on"] button:where(:not(.copybtn, .qopt, .themecard, .tabx, .primarybtn, .okbtn, .savebtn, .runbtn, .goalstate)):hover:where(:not(:disabled)) {
   border-color: var(--acc);
   color: var(--acc);
@@ -449,11 +203,6 @@ html[data-bg-image="on"] button:where(:not(.copybtn, .qopt, .themecard, .tabx, .
   filter: none;
   background-color: color-mix(in srgb, var(--acc) 12%, transparent);
 }
-/**
- * The goal controls keep their own colour on hover too — same reason as the save buttons: a generic
- * accent hover repainted READY/✓ done/⏸ paused blue, so the state was only legible when the pointer
- * was elsewhere.
- */
 html[data-bg-image="on"] button.goalstate:hover:where(:not(:disabled)) {
   filter: none;
   border-color: currentColor;
@@ -469,39 +218,6 @@ html[data-bg-image="on"] button.runbtn.danger:hover:not(:disabled) {
   border-color: currentColor;
   background-color: color-mix(in srgb, currentColor 16%, transparent);
 }
-/**
- * An ACTIVE/selected outline button still has to look selected.
- *
- * Making every button transparent erased the only signal several of them had: `.iconbtn.active`
- * (the right-panel toggle) and `.goalstate.on.active|done|paused` (the goal controls) were FILLED
- * states, and the transparent rule above outranks them on specificity. Reported as "ボタンの内側を
- * 透明化した結果、どのボタンがアクティブなのか(goalとか左パネル下とか)わからない".
- *
- * A RING, not a fill — because hover already owns the fill.
- *
- * A tinted background was the first attempt and the operator rejected it: "hoverでも背景色がつくから
- * アクティブに背景色付けるのはちょっと微妙かも?". Hover and active would then be the same visual
- * channel with two meanings, and a hovered inactive button would read as an engaged one.
- *
- * So the two states use different channels: hover fills faintly and borders in the accent, while
- * ACTIVE doubles the border with an inset ring of the state's own hue and colours the text with it.
- * A ring is also what the theme cards use for "this is the chosen one", so the vocabulary matches.
- *
- * `inset` rather than an outer ring so an engaged control cannot shift its neighbours, and the
- * border stays a real border rather than `outline` (which does not follow `border-radius`).
- */
-/**
- * NO fill — the ring is the whole signal.
- *
- * The fill was tried first and rejected: "hoverでも背景色がつくからアクティブに背景色付けるのは
- * ちょっと微妙かも?" — hover and active would share one channel with two meanings, so a hovered
- * inactive button would read as engaged. A ring is a channel hover does not use.
- *
- * The `:not(...)` chain is repeated from the outline rule on purpose: that rule is
- * `html[attr] button:not(a):not(b):not(c)` (0,4,1), so a plainer `.iconbtn.active` selector (0,3,1)
- * loses and the engaged button kept the base `--fg` colour. MEASURED that way round: the ring
- * appeared while the text stayed `rgb(230,232,238)` instead of the accent.
- */
 html[data-bg-image="on"] button.iconbtn.active {
   background-color: transparent;
   border-color: var(--acc);
@@ -528,103 +244,21 @@ html[data-bg-image="on"] button.goalstate.on.paused {
   box-shadow: inset 0 0 0 1px var(--warn);
   color: var(--warn);
 }
-/**
- * Hover MUST NOT repaint an engaged control.
- *
- * Hover fills faintly and active rings, deliberately different channels. Without this, hovering an
- * engaged button gave it the 12% accent wash as well and the two states became indistinguishable —
- * which is the exact complaint that ruled out a fill for "active" in the first place. Hovering an
- * engaged control changes nothing: the ring already said everything.
- */
 html[data-bg-image="on"] button.iconbtn.active:hover:not(:disabled),
 html[data-bg-image="on"] button.goalstate.on:hover:not(:disabled) {
   background-color: transparent;
 }
-/**
- * Native widgets follow the theme's MODE, not just the presets.
- *
- * `color-scheme` is what tells the browser how to paint its own controls — the unchecked checkbox
- * box, number spinners, scrollbars, the select popup. Only the three built-in light PRESET blocks
- * set `light`, so a CUSTOM light theme (a ramune copy) fell back to `:root`'s `dark` and painted
- * those widgets dark on a pale panel — reported as "ramuneは未チェックのチェックボックスの背景色が
- * 黒系で微妙".
- *
- * `data-appearance` already carries the resolved mode for every theme, preset or custom, so keying
- * off it fixes the whole class instead of adding a property to each palette. The preset blocks
- * keep their own `color-scheme` as a second line of defence for a document rendered before that
- * attribute lands.
- */
 html[data-appearance="light"] {
   color-scheme: light;
 }
 html[data-appearance="dark"] { color-scheme: dark; }
 html, body, #root { height: 100%; margin: 0; }
-/**
- * The window is the shell's, so the DOCUMENT must never scroll — only panels inside it.
- *
- * Any one element that grew a few pixels past the viewport used to turn the whole app into a scrollable page:
- * the sidebar, the feed and the composer all moved together, with `#root` still exactly 100% and apparently
- * fine ("UI全体がスクロールできるようになることがある / div#root は適切な大きさになってて、これごと移動して
- * いる", seen in both Chrome and Firefox). The trigger was never identified, and that is the point: clipping at
- * the document makes the failure impossible instead of chasing whichever element is currently overflowing.
- *
- * Safe because every region scrolls itself: `.feed`, `.cfgpanel`, `.modal`, `.rail`, the terminal panes.
- * `overscroll-behavior` stops the rubber-band/scroll-chaining that would otherwise move the page anyway.
- */
 html, body { overflow: hidden; overscroll-behavior: none; }
 body { background: var(--bg-dark); color: var(--fg); font-size: var(--text-md); }
 
-/* ---- background image (custom themes) ----
- *
- * A custom theme may carry a background image. It is painted on `body` as an extra LAYER
- * behind the app surfaces, then dimmed by a `linear-gradient` overlay whose alpha comes from
- * `--bg-image-dim`.
- *
- * Two decisions worth keeping:
- *   - the overlay is a GRADIENT rather than a separate element, so nothing is added to the
- *     DOM and no element can swallow a click;
- *   - the app's own surfaces (`--bg-dark`, `--bg-darkest`) stay opaque on top, so the image
- *     shows through the gaps and behind the feed rather than behind text. Without that, a
- *     busy photo makes every message unreadable and the cure is worse than the plain theme.
- */
 body { background: var(--bg-dark); }
-/**
- * With a wallpaper the photo IS the page background, so `body` must not paint its own.
- *
- * The image sits at `z-index: -1`, which is BEHIND the body's own background — so a body fill,
- * even a translucent one, hides it and the app reads as a flat dim panel. MEASURED: this is why
- * "インラインコードブロックに透明度が効いてなさそう" — the code was correctly rendered at alpha 0.82,
- * but what showed through it was the body's fill, not the photo, so transparency was invisible.
- *
- * Removing the fill is what makes every translucent surface in the app actually reveal the image.
- */
 html[data-bg-image="on"] body { background: transparent; }
 
-/**
- * The wallpaper LAYER.
- *
- * A real `<img>` rather than a CSS `background-image`, because only an element can carry `srcset` —
- * and `srcset` is what lets the browser download the width its display area actually needs instead
- * of a 6000px phone photo. Reported as "背景画像が大きいとブラウザがリサイズでかなり重くなっちゃう".
- *
- * `position: fixed; inset: 0; object-fit: cover` reproduces what `background-size: cover` did,
- * including staying put while the feed scrolls. It sits BELOW everything (`z-index: -1` on a body
- * that does not create a stacking context is not enough, so `.layout` is raised explicitly) and is
- * inert: `pointer-events: none` plus `aria-hidden`, so it can never swallow a click or be tabbed
- * to.
- */
-/**
- * The wallpaper LAYER: a wrapper that carries the dim veil, with the image inside it.
- *
- * Two separate elements because an `<img>` cannot host a `::after` — it is a REPLACED element, so
- * pseudo-element content does not render. And the veil cannot be a `background` on the image
- * either: a background paints BEHIND an image's own pixels, so it would be invisible.
- *
- * It must also stay a SIBLING of `.layout`. `.layout` is its own stacking context
- * (`position: relative; z-index: 1`), so an image placed INSIDE it with `z-index: 0` painted on top
- * of every static child — sidebar, feed, panels — which read as "the UI is transparent" when it
- * was actually covered.
- */
 .bgphoto {
   position: fixed;
   inset: 0;
@@ -640,20 +274,6 @@ html[data-bg-image="on"] body { background: transparent; }
   object-fit: cover;
   object-position: center;
 }
-/**
- * The dim veil, painted ON TOP of the image.
- *
- * Not a `background` on the wrapper (that paints behind the image and is invisible), not a
- * `::after` on the image (a replaced element renders no pseudo-elements), and not
- * `filter: brightness()` on the image: MEASURED, a factor below 1 darkens (white 255 → 115) but a
- * factor above 1 does NOT brighten (black stays 0), so one filter cannot produce a pale veil on a
- * light theme and a dark one on a dark theme.
- *
- * The veil is the theme's own SURFACE colour at the configured alpha, which is what the old
- * `linear-gradient(color-mix(--bg-dark, …))` did — so the direction comes from the palette instead
- * of from a branch. Reported twice: the dim did nothing at all, then it dimmed light themes toward
- * black.
- */
 .bgphoto-veil {
   position: absolute;
   inset: 0;
@@ -663,18 +283,6 @@ html[data-bg-image="on"] body { background: transparent; }
 .layout {
   position: relative;
   display: grid;
-  /* The details panel gets a MINIMUM, and the chat takes everything else.
-   *
-   * It used to be a flat `370px`, which is wrong at both ends: on a 1400px window it is fine,
-   * on a 2560px one the panel is a narrow strip while the timeline sprawls, and the first
-   * thing anyone does is wish they could size it. `sst/opencode`
-   * (packages/app/src/session/session-panel-width.ts) solves it the other way round — reserve
-   * a fixed minimum for the side pane and let the chat panel take the remainder — with a
-   * clamp so the side pane cannot eat the window.
-   *
-   * `clamp(min, preferred, max)` gives all three behaviours in one line: never narrower than
-   * 320px (the cards stop wrapping below that), 370px on a normal screen, and at most 32% of
-   * the window so the timeline always keeps a majority of the width. */
   grid-template-columns: 250px 1fr clamp(320px, 370px, 32vw);
   height: 100dvh;
   overflow: hidden;
@@ -687,52 +295,15 @@ html[data-bg-image="on"] body { background: transparent; }
   /* Same specificity trap as .rightbarhead above: the minifier hoists this
      past the base `display:none`, so scope it to beat the base rule. */
   .layout .rightbarbackdrop { display: block; }
-  /* ONE fixed box again (#50): the close row is a sticky first child INSIDE
-     .rightbar, so the drawer is no longer split into two stacked boxes whose
-     heights had to be kept in agreement — the height coupling existed only
-     because the ✕ lived beside the panel. */
-  /* Scoped to `.rightbar .rightbarhead`, NOT the bare class: the minifier
-     hoists and INLINES this media-query rule ahead of the base `.rightbarhead
-     { display: none }`, so at equal specificity the base rule won and the ✕
-     was invisible at EVERY width. `.rightbar` raises specificity to 0,2,0 and
-     beats the base rule no matter where the build places it. */
-  /**
-   * Sticky (so the ✕ cannot scroll away), and flush with the panel's top edge.
-   *
-   * It used to bleed over the panel's padding with `margin: -14px -14px 0`, and a negative margin
-   * does not pull a STICKY element up — the box is pinned by its sticky position. MEASURED:
-   * `panelTop=0 headTop=14 gap=14` with `margin-top: -14px` computed, i.e. a 14px band of panel
-   * padding above the row.
-   *
-   * The inset therefore comes from the PANEL's padding, not the row's margin: draw the row
-   * edge-to-edge and drop the panel's top padding so the row IS the top edge. Sticky is kept —
-   * `position: static` would let the panel's own `overflow-y: auto` scroll the close button out of
-   * reach, which is exactly what #50 fixed.
-   */
   .rightbar .rightbarhead { position: sticky; top: 0; z-index: 1; display: flex; }
   /* no top padding in drawer mode: the head IS the top edge */
   .rightbar:has(.rightbarhead) { padding-top: 0; }
   .rightbar {
     position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 92vw); z-index: 5;
     transform: translateX(100%); transition: transform .18s ease, box-shadow .18s ease;
-    /* #53: the closed drawer is slid off-screen, NOT removed, so its shadow
-       used to keep painting a dark sliver at the screen edge — "a shadow shows
-       up even when the panel is closed, and it gets in the way". An off-screen
-       element still paints whatever falls inside the viewport, and the shadow
-       was the one thing that did. No shadow until it opens. */
     box-shadow: none;
   }
   .rightbar.open { transform: none; box-shadow: -8px 0 24px #0007; }
-  /**
-   * The SIDEBAR becomes a drawer at the same breakpoint, with the right panel's gestures.
-   *
-   * Asked for as "スマホで見たときに左パネルも邪魔になるので…右パネルと同じく閉じるだけでいいのか、
-   * モバイル版DiscordみたいなUXにするのかはお任せ". Slide-over + backdrop + ✕ is the Discord shape
-   * and reuses what the right panel already does, so there is one drawer behaviour to learn.
-   *
-   * Everything here is inside the media query: the base `.layout` grid is untouched, so PC layout
-   * cannot regress — the constraint the operator named.
-   */
   .sidebar {
     position: fixed; top: 0; left: 0; bottom: 0; width: min(300px, 86vw); z-index: 6;
     transform: translateX(-100%); transition: transform .18s ease, box-shadow .18s ease;
@@ -779,17 +350,6 @@ html[data-bg-image="on"] body { background: transparent; }
 .themebtn.on { border-color: var(--acc); }
 .swdots { display: inline-flex; gap: var(--space-1); flex-shrink: 0; }
 
-/* ---- theme picker, following Misskey's approach ----
- *
- * Misskey (packages/frontend/src/pages/settings/theme.vue) does NOT show a name plus a few
- * dots. Each theme is a MINIATURE OF THE UI — nav strip, header, a panel, text lines, accent
- * dots — drawn from the theme's own colours (`MkThemePreview.vue`). The effect is that you
- * choose by looking at what you will be staring at all day, instead of translating three
- * arbitrary swatches in your head.
- *
- * It also groups the grid by LIGHT and DARK sections, and uses `repeat(auto-fill, minmax(...))`
- * so the tiles stay a sensible size at any dialog width. Both are taken directly.
- */
 .themepick {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
@@ -807,16 +367,6 @@ html[data-bg-image="on"] body { background: transparent; }
    selected so the choice is visible without reading the caption */
 .themecard-preview {
   display: block; width: 100%; height: 62px; border-radius: var(--radius-md);
-  /**
-   * NO resting border. Every unselected tile carried `1px solid var(--line)`, which put a square
-   * outline around all of them — reported as "themesの各テーマの外側に四角いボーダーがついてる (選択中
-   * のボーダーではない)のでちょっとダサい".
-   *
-   * The preview is already a picture of the theme: its own colours make the tile's edge. Only the
-   * SELECTED one gets a ring, so the border means "this is the one" rather than "this is a box".
-   * `border: 1px solid transparent` keeps the box the same size in every state, so selecting a tile
-   * cannot nudge the grid.
-   */
   overflow: hidden; border: 1px solid transparent;
   transition: border-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
 }
@@ -831,18 +381,7 @@ html[data-bg-image="on"] body { background: transparent; }
 }
 .themecard.on .themecard-label { color: var(--fg); font-weight: 600; }
 /* the miniature itself: absolutely-positioned bars over the theme's own background */
-/* `display:block` is load-bearing: this is a <span>, and an inline box ignores width/height, so
- * the preview collapsed to nothing and only its fixed-size DOTS were visible — the reported
- * "red dot in the top-left, no colours". The absolutely-positioned children also need a sized
- * positioned parent or every `inset` resolves against zero. */
 .tprev { display: block; position: relative; width: 100%; height: 100%; }
-/**
- * The wallpaper layer of a theme preview, UNDER the simulated panels.
- *
- * `z-index: 0` with the palette layers above it in DOM order is enough — they are positioned, so
- * they paint after this one. `background-size: cover` matches how the real `.bgphoto img` fills the
- * viewport, so the preview shows the same crop the app would.
- */
 .tprev-bg {
   position: absolute;
   inset: 0;
@@ -850,16 +389,6 @@ html[data-bg-image="on"] body { background: transparent; }
   background-position: center;
   border-radius: 2px;
 }
-/**
- * The veil between the wallpaper and the panels — the preview's copy of `.bgphoto-veil`.
- *
- * The colour is supplied inline (it is a `color-mix` against the THEME's own surface, so a light
- * theme gets a light veil). This rule only places it: above the photo, below the panels, and
- * clipped to the tile's corner so the preview does not show a square edge inside a rounded card.
- *
- * Without it the simulated panels were drawn straight over a full-strength photo, which previewed a
- * composition the app never shows — the app always veils first.
- */
 .tprev-veil {
   position: absolute;
   inset: 0;
@@ -871,13 +400,6 @@ html[data-bg-image="on"] body { background: transparent; }
 .tprev-line { position: absolute; height: 5%; border-radius: 2px; }
 .tprev-dot { position: absolute; width: 7px; height: 7px; border-radius: 50%; }
 
-/* ---- custom theme editor ----
- *
- * The palette is 14 rows, which is far too many for a plain vertical list inside a settings
- * panel — it would push the background picker off the bottom. A two-column grid keeps the
- * whole palette visible at once, so the operator can compare colours while editing rather than
- * scrolling between them.
- */
 .themeeditor { margin-top: var(--space-5); }
 .cfgsub {
   font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em;
@@ -898,18 +420,6 @@ html[data-bg-image="on"] body { background: transparent; }
   width: 26px; height: 22px; padding: 0; border: 1px solid var(--line);
   border-radius: var(--radius-sm); background: none; cursor: pointer; flex-shrink: 0;
 }
-/**
- * The swatch fills the control, right up to its border.
- *
- * A native `<input type="color">` paints its swatch through two inner pseudo-elements, and both
- * come with their own padding: the wrapper insets the swatch from the input's box, which leaves a
- * visible gap INSIDE the border. Reported as "テーマ編集のカラーピッカーに枠線が付いてるけど、その枠線
- * までいっぱいにピッカーが広がると嬉しい".
- *
- * The border stays (it is the control's edge); only the inset inside it goes. Both prefixed and
- * unprefixed forms are needed — Chromium/WebKit use the `-webkit-` names and Firefox uses the
- * unprefixed ones, and this app runs in both.
- */
 .paletterow input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 .paletterow input[type="color"]::-moz-color-swatch { border: none; border-radius: 1px; }
 .paletterow input[type="color"]::-webkit-color-swatch { border: none; border-radius: 1px; }
@@ -924,17 +434,6 @@ html[data-bg-image="on"] body { background: transparent; }
 /* the chosen image: shown small, because it is a REFERENCE for the dim slider — the real
    preview is the app behind the dialog */
 .bgpreview { margin-top: var(--space-3); }
-/**
- * The background-image slot IS the control.
- *
- * "replace imageボタンをやめて、背景画像が設定されているときは背景画像をhoverでreplaceのガイド、クリック
- * でファイルピッカーにしたほうが良い気がする、よくあるUIパターン" — the image you want to change is
- * the thing you click, so there is no separate button and no question about which image it targets.
- *
- * It is a `<button>` with no chrome of its own, sized to the preview; the hover hint is a sibling
- * `<span>` that fades in on top, because a button's `::after` over an `<img>` is unreliable across
- * engines (the same reason `.bgphoto` uses a sibling veil).
- */
 .bgpick {
   /* its own size: an image slot whose height comes from the thumbnail, not from a control height (#254) */
   height: auto;
@@ -943,14 +442,6 @@ html[data-bg-image="on"] body { background: transparent; }
   width: 100%;
   max-width: 260px;
   padding: 0;
-  /**
-   * `align-self: start` — a grid item STRETCHES by default.
-   *
-   * The image slot lives in a `.cfggrid` row beside the dim/surfaces controls, whose labels are
-   * taller than an 84px thumbnail. Without this the button was stretched to the row height
-   * (MEASURED: 108px tall around an 84px image) and the extra space showed as a band above and
-   * below the picture, inside its border.
-   */
   align-self: start;
   overflow: hidden;
   cursor: pointer;
@@ -963,13 +454,6 @@ html[data-bg-image="on"] body { background: transparent; }
 .bgpick.has { border-style: solid; border-color: var(--line); }
 .bgpick img { display: block; width: 100%; height: 84px; object-fit: cover; }
 .bgpick-empty { display: block; padding: 18px 10px; }
-/**
- * The hover/focus hint sits ON the image.
- *
- * `opacity` rather than `display` so the transition can run, and `:focus-visible` alongside `:hover`
- * because a keyboard user gets the same affordance — a control that only reveals itself to a mouse
- * is unreachable for them.
- */
 .bgpick-hint {
   position: absolute;
   inset: 0;
@@ -992,13 +476,6 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
 }
 .bgpreview .btnrow { margin-top: var(--space-2); align-items: center; }
 .swdots i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; box-shadow: inset 0 0 0 1px #0004; }
-/**
- * The scroll container reaches the sidebar's EDGES, its rows do not.
- *
- * `.sidebar` pads 8px each side, so a scroll container inside that padding box puts its scrollbar 8px in from the panel edge —
- * reported as "左パネルのスクロールバーの位置が右端からズレてる / どうやらpaddingの8px分っぽい". The negative margin cancels
- * the padding for the BOX (where the scrollbar is drawn) and the padding puts it back for the CONTENT.
- */
 .agent-list { flex: 1; overflow-y: auto; min-height: 0; min-width: 0; margin: 0 -8px; padding: 0 8px; }
 /* workspace header: which project the chats below belong to (#18). The sidebar
    grouped by parent/child agent only, so chats from unrelated projects
@@ -1012,14 +489,6 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
 .wsheader:first-child { border-top: none; margin-top: 0; }
 .wsheader:hover { color: var(--fg); }
 .wsheader .wscaret { width: 12px; flex-shrink: 0; font-size: var(--text-xs); }
-/**
- * The working-directory name elides instead of stretching the panel.
- *
- * It was a bare text node in a flex row: with no `min-width: 0` and no overflow rule on the item, a long directory
- * name widened the row past the panel and the left rail scrolled horizontally ("ディレクトリ名が長いワークスペースで
- * 左パネルが横スクロール可能になる"). A chat's own name already had this; the group header was the one spot that
- * did not.
- */
 .wsheader .wsname {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;
 }
@@ -1034,20 +503,7 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
 /* A top-level chat is its own group and its ROW is that group: the caret in
    .agent-item collapses it, so two chats sharing a working directory stay
    separately openable without a second header row restating each name. */
-/* #66: the chat NAME is the primary content of this row and was rendering at
-   `var(--dim)` — the same muted grey used for the caret and the badges — so a
-   sidebar full of chats read as uniformly inactive, with only the SELECTED row
-   at full brightness. That is a hierarchy with the emphasis exactly backwards:
-   the thing you are choosing between is the faintest thing on screen.
-   The row is now `var(--fg)` and the SECONDARY parts (dot, badges, caret) stay
-   dim, which is where the muted colour belongs. */
 .agent-item { display: flex; align-items: center; gap: var(--space-4); padding: 7px 10px; border-radius: var(--radius-md); cursor: pointer; margin-bottom: 2px; color: var(--fg); min-width: 0; }
-/* #60: the chat's own id is the ONE flexible item in this row — the dot,
-   caret, 🔔 unread badge, 🧩 sub-agent count, ⏰ cron and ✓ all keep their
-   intrinsic width. Without this the id could not shrink, so a long id plus a
-   few badges overflowed the row and the whole sidebar scrolled sideways.
-   Same `min-width:0` + ellipsis contract the notification list and the
-   runtime panel already use. */
 .agent-item > span:not(.dot):not(.caret):not(.caret-spacer):not(.notifbadge):not(.subcount):not(.subtag):not(.ghosttag):not(.mini-cron):not(.goaldone) {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -1057,61 +513,14 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
 .caret:hover { color: var(--fg); }
 .caret-spacer { width: 12px; flex-shrink: 0; }
 .agent-item:hover { background: var(--bg-mid); }
-/* A COLLAPSED chat keeps its row so the caret can bring it back (#18). It is
-   marked by its CLOSED CARET, not by dimming the whole row: the earlier
-   `opacity: .5` stacked on the already-muted name colour, so a collapsed chat
-   was the least readable thing in the sidebar — and a collapsed chat is a
-   deliberate, reversible state the operator chose, not stale or disabled.
-   The name stays fully legible; the caret carries the state, and the row is
-   still clickable — it is not a dead entry you have to guess at (#66), and the
-   row selects without forcing the subtree open (#85). */
 .agent-item.collapsed { cursor: pointer; }
 /* Selection is now carried by the BACKGROUND alone: the name is already
    `var(--fg)` on every row, so re-stating the colour here would be dead. */
 .agent-item.sel { background: var(--bg-mid); }
-/* A sub-agent is a child of the chat above it, and once the parent's name is
-   full-brightness the only remaining cue that this row is subordinate is its
-   indent — which is easy to miss when scanning.
-   Reported: "左パネルでサブエージェントを色などで特別扱いしないように (階層構造や閉じたりできるのは維持)" (#241). The
-   hierarchy is carried by the INDENT and the GROUPING (taken from the parent row), so muting a child's text only made it
-   harder to read: a sub-agent is an agent, and its name is the most important thing about it. */
 .agent-item.sub-row { color: inherit; }
 /* 8px, the same step as `.conn` — two status marks in the UI should not be one pixel apart */
 .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .dot.running { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
-/**
- * Two states, two marks — because only one of them needs the operator.
- *
- * `waiting` resumes on its own (a parked `wait_children`, a running background job): nothing is
- * required of you, so the dot is quiet and steady.
- *
- * `needs_operator` is an `ask_user` question: the loop will not move until a human replies. It
- * gets the accent colour and a ring — the one mark on the sidebar that means "you".
- *
- * They used to share one pulsing accent dot, reported as "wait_children と ask_user でアイコン色が
- * 同じなのが微妙 / 点滅してるせいで圧迫感もある". Neither pulses now: a pulse draws the eye
- * continuously, and on the self-wait there was nothing for the eye to find.
- */
-/**
- * `waiting` is ALIVE and working on its own — it must not look like `stopped`.
- *
- * It was `--dim`, the same colour as `stopped`, so an agent parked on `wait_children` or a
- * background job read as dead in the sidebar: reported as "セッションがwaitingなのに左パネルでは
- * アイコンが灰色".
- *
- * Three states now have three marks, and the difference is carried by HUE and WEIGHT rather than a
- * pulse (a pulse draws the eye continuously, which the accent ring already does):
- *
- *   running         filled --ok, with a glow      alive and moving
- *   waiting         --ok RING, hollow              alive, holding for its own work
- *   needs_operator  --acc ring                     alive, holding for a HUMAN
- *   stopped         filled --dim                   nothing running
- *
- * `waiting` shares `--ok` with `running` because the agent genuinely is working — the ring says
- * "not consuming anything right now" while the colour keeps it in the alive family. `needs_operator`
- * keeps the ACCENT so "you are needed" stays a different colour from "it is busy", which is the
- * distinction the old shared dot lost (「wait_for_children と ask_user でアイコン色が同じなのが微妙」).
- */
 .dot.waiting {
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--ok);
@@ -1120,18 +529,6 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
   background: var(--acc);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 35%, transparent);
 }
-/**
- * The badge follows the DOT's scheme, because they sit on the same screen.
- *
- * `waiting`, `needs_operator` and `done` were all `--acc`, so the header could not answer "does this
- * need me?" any more than the grey dot could answer "is this alive?" (both reported). One rule, in
- * one place: hue says what KIND of state, weight says how much attention it wants.
- *
- *   running         --ok    alive, moving
- *   waiting         --ok    alive, holding for its own work (same family as running — it IS working)
- *   needs_operator  --acc   alive, holding for a HUMAN (the one colour that means "you")
- *   done            --ok    finished successfully; the accent belongs to "you", not to "finished"
- */
 .badge.waiting { color: var(--ok); }
 .badge.needs_operator { color: var(--acc); }
 .dot.idle { background: var(--warn); }
@@ -1149,22 +546,8 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
 /* ---- channel ---- */
 .channel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; position: relative; }
 .chan-head {
-  /**
-   * The anchor for `.bgjobs-pop` (and any future popover in the header).
-   *
-   * Without it the nearest positioned ancestor was `.channel`, so `top: calc(100% + 6px)` measured from the bottom of the
-   * whole channel: the panel opened far outside the viewport and, being absolutely positioned inside a flex row, dragged
-   * the layout around — "謎の場所に生成された background shells パネルがタイムラインのボックスごと持ち上げる".
-   */
   position: relative;
   display: flex; align-items: center; gap: var(--space-3);
-  /**
-   * `min-width: 0` + `flex-wrap`: a flex container refuses to go below its content's min-content
-   * width, and every child here is `white-space: nowrap` (the title, the model line, `▶ start`,
-   * the icons). On a phone width the row therefore stayed wider than the column and its right end
-   * was cut off — "上バーの右側が見切れる". Wrapping moves the overflow to a second row instead of
-   * off-screen, which keeps every control reachable.
-   */
   flex-wrap: wrap;
   min-width: 0;
   padding: var(--space-4) var(--space-6);
@@ -1175,15 +558,6 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
   background: var(--bg-dark); flex-shrink: 0;
 }
 .chan-head .hash { color: var(--dim); font-size: var(--text-xl); font-weight: 300; cursor: pointer; }
-/**
- * The `#` is the rename affordance: hover turns it into a pencil.
- *
- * Cheaper than adding a button to a header that already has five, and the `#` is decorative enough
- * that repurposing it costs nothing. The TITLE is a second trigger (it is the thing being renamed).
- *
- * `color: transparent` hides the glyph while `::before` supplies the pencil — the box stays the same
- * size, so nothing shifts on hover.
- */
 .chan-head .hash:hover { color: transparent; position: relative; }
 .chan-head .hash:hover::before {
   content: "✎";
@@ -1204,13 +578,6 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
   border-radius: var(--radius-sm);
 }
 .chan-head .title:hover { outline: 1px dashed var(--line); outline-offset: 3px; }
-/**
- * The rename input must be INDISTINGUISHABLE from the label it replaces.
- *
- * Any size, font or padding difference makes the header jump the moment editing starts, which is
- * why the OpenWebUI pattern keeps the input `bg-transparent` with the same text styles. Only the
- * caret and a focus ring are new.
- */
 .chan-head .titleedit {
   background: transparent;
   border: none;
@@ -1243,10 +610,6 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
   width: 1px; align-self: stretch; margin: var(--space-1) var(--space-1);
   background: var(--line);
 }
-/* ▶ / ■ — the one control an operator reaches for constantly. It is a filled
-   target rather than a 26px icon button so it can be hit without aiming, and
-   `● running` is a colour step, not a size jump (a button that grows on
-   state change reflows the header mid-click). */
 /* labelled now, so it needs room for the word — but a FIXED min-width, or the header reflows
    every time the label flips between "▶ start" and "■ stop" (the same trap the model apply
    button had) */
@@ -1264,10 +627,6 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
 .chan-head .runbtn:hover { filter: brightness(1.12); }
 .chan-head .runbtn.danger { background: var(--err); }
 .badge {
-  /**
-   * A badge is a LABEL that may also be a button (the 🐚 shells count). It is sized by its own text, not by the control
-   * height — 26px made the header badge as tall as the ▶ start button beside it (#254).
-   */
   height: auto;
   font-size: var(--text-xs);
   border-radius: var(--radius-pill);
@@ -1281,50 +640,8 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
 .badge.idle { color: var(--warn); } .badge.done { color: var(--ok); }
 .badge.queued { color: var(--warn); background: #faa81a1a; border: 1px solid #faa81a44; white-space: nowrap; }
 
-/**
- * Why `content-visibility: auto` is GONE (#143 reversed).
- *
- * It was here to skip layout/paint for rows outside the viewport, keeping them in the DOM so
- * find-in-page, the accessibility tree, tab order and text selection kept working (unlike
- * virtual scrolling). The cost turned out to be the wrong trade:
- *
- *   - The memory saving was smaller than expected — the operator's verdict was "思ったより軽量化
- *     効果が少なかった".
- *   - It CAUSES the scroll drift it was never able to avoid. A skipped row is replaced by
- *     `contain-intrinsic-size`'s guess (`140px`); when the row is laid out for real, everything
- *     below it moves. MEASURED in headless Firefox: 300 rows estimated 47100px against a real
- *     35100px, and every unskip shifts the rows beneath it.
- *
- * Scrolling through the timeline therefore dragged the viewport in small increments that no
- * script could cancel: a correction runs AFTER paint, so it is itself a visible jump, while the
- * engine's own anchoring only helps when it can hold the scroll position across the swap — which
- * it cannot do when the size it swaps to was never known.
- *
- * The lesson worth keeping: an estimate that is later corrected is not equivalent to not having
- * the optimisation. Any future attempt must reserve the row's REAL height, which needs a script
- * that measures every row — and that was tried in #179 and made the UI unusable (an inline style
- * on ~1,100 rows invalidates style and layout for the whole feed on every scroll and append).
- *
- * Rows are plain, fully laid-out elements now. If this feed ever needs to hold a truly enormous
- * session, the answer is paging (which it already does) rather than containment.
- */
-
 /* symmetric vertical padding: 14/8 was asymmetric for no reason and left the
    last row hugging the composer while the first had room */
-/**
- * NATIVE scroll anchoring is ON: the browser holds the reader's place, and this feed does not.
- *
- * It was `none` for two reasons, both now gone. The engine's adjustment arrived as an ordinary scroll event and the follow
- * policy read it as the reader leaving (the gesture latch answers that now: `wheel`/`touch`/`pointerdown`/`keydown`, never
- * geometry). And a hand-written correction looked more precise than the engine's — MEASURED, it was not: with `none` a tool
- * card collapsing ABOVE the read position slid the anchor row 382px, and it took four separate corrections
- * (`resyncAfterUnskip`, a mutation re-anchor, a box-change re-anchor, a row-height observer) with four separate staleness
- * windows to approximate what the engine does for free.
- *
- * With `auto`, all four reported cases measure 0px drift: a card toggled above the reader, the composer growing under them
- * and while following, and a width change that re-wraps every row. Anything that reaches for `none` here is opting out of
- * that and buying the corrections back.
- */
 .feed {
   flex: 1;
   overflow-y: auto;
@@ -1341,18 +658,6 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
      reads as a table row. 120ms is below the threshold where it feels laggy. */
   transition: background-color var(--dur-fast) ease;
 }
-/**
- * A hover tint relative to the text colour, not a fixed white.
- *
- * `#ffffff08` only reads on a DARK surface: on a light theme the row is already near-white, so
- * lightening it by 3% is invisible — reported as "テーマがDarkだとメッセージをhoverしたときに背景が
- * ちょっと白くなるけど、ライト系のテーマだとそれが起きない".
- *
- * `color-mix()` toward `--fg` follows the theme: on dark, `--fg` is pale so the row lightens (the
- * behaviour that already looked right); on light, `--fg` is near-black so it DARKENS instead. Either
- * way the contrast change is the same 6%, which is what a hover needs — a consistent magnitude in
- * both directions, rather than one theme getting a visible response and the other none.
- */
 .msg:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
 /* queued prompt echo: half-transparent + pulsing dot until the LLM call that
    contains it fires; delivered-but-unconsumed turns calm green */
@@ -1384,17 +689,7 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
 .pill { margin-left: auto; border-radius: var(--radius-pill); padding: 1px 8px; font-size: var(--text-xs); background: var(--bg-mid); white-space: nowrap; }
 .pill.ok { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.crit { color: var(--err); background: #ed42451a; }
 .bartrack { height: 6px; border-radius: var(--radius-sm); background: var(--bg-light); overflow: hidden; margin-top: 2px; }
-/* A fixed 3-column grid, not auto-fit.
-   auto-fit made the column count depend on the panel's width, so the same six numbers laid
-   out as 3x2 on a wide panel and 1x6 on a narrow one — the card changed shape while the
-   operator dragged the divider. Three columns always: the cells are equal width, every value
-   is short (one number, see App.tsx), and the arrangement stays put. */
 .rtgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
-/* `min-width: 0` on the cell and `overflow: hidden` on the value are what stop a long
-   number from escaping the card: "7440/7682" (four digits a side) is wider than the 74px
-   column the grid used to promise, and a `white-space: nowrap` child does not shrink to fit
-   — it just overflows. The whole grid is a 4-digit-friendly width now, and a value that
-   still does not fit is elided rather than painted outside its own box. */
 .rtcell { background: var(--bg-dark); border-radius: var(--radius-md); padding: 5px 7px; display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow: hidden; }
 .rtcell > span { color: var(--dim); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rtcell > b { font-size: var(--text-md); font-weight: 600; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
@@ -1407,26 +702,8 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
 .ts { color: var(--dim); font-size: var(--text-xs); }
 .content { white-space: pre-wrap; word-break: break-word; line-height: 1.45; }
 .content p { margin: 2px 0; }
-/* #111: a code block scrolls horizontally, which is right for CODE and wrong for
-   prose. `overflow-x:auto` is kept for real fenced blocks, but `pre` now also
-   wraps: without `white-space:pre-wrap` a long verification contract — free text
-   up to 4000 chars, full of file paths — became a horizontal scrollbar inside a
-   card narrower than the viewport.
-
-   `pre-wrap` collapses runs of whitespace, so `pre > code` keeps
-   `white-space:pre` for genuine code and takes the wrapping behaviour. */
 .content pre { background: var(--bg-darkest); padding: 8px; border-radius: var(--radius-md); overflow-x: auto; }
 .content pre > code { white-space: pre-wrap; overflow-wrap: anywhere; }
-/* NO surface on `.shikiwrap`. It is a positioning/wrap wrapper, nothing more.
- *
- * The first attempt painted `--bg-darkest` here so a highlighted block would look like a plain one, and
- * that gave TWO backgrounds — the wrapper's and `.content pre`'s — reported as "divとpreで二重に
- * backgroundが効いてる".
- *
- * The reason a single rule is enough is that there are not really two paths: shiki's output is a
- * `<pre>`, still a DESCENDANT of `.content`, so `.content pre` already styles it. Making `.content pre`
- * the one place a code-block surface is decided is what unifies plain and highlighted blocks — one
- * property, one owner, and adding a wrapper cannot double it again. */
 .content code { background: var(--bg-darkest); padding: 1px 4px; border-radius: var(--radius-sm); font-size: var(--text-sm); }
 .content pre code { background: none; padding: 0; }
 .content h1,.content h2,.content h3,.content h4,.content h5,.content h6 { margin: 8px 0 2px; font-size: var(--text-md); }
@@ -1461,18 +738,6 @@ input[type="checkbox"] { accent-color: var(--acc); }
 .tbl th { background: var(--bg-darkest); font-weight: 600; }
 
 .embed { border-left: 3px solid var(--tool); background: var(--bg-darkest); border-radius: var(--radius-sm); padding: 6px 10px; margin-top: 3px; font-size: var(--text-sm); }
-/**
- * A tool card's OUTER surface is the one holding the status line — it must be the most see-through
- * of the large surfaces, not the least.
- *
- * MEASURED (headless Firefox, the operator's theme with an image, `surfaceAlpha 0.82`):
- * panels 0.77, tool outer 0.70, tool inner 0.49, composer 0.39. The outer card was DENSER than the
- * panels it sits between, which reads as "ツール外側(ステータス行とかがある)の透明感が下がりすぎて
- * しまっている" — the card looked like a slab rather than a layer.
- *
- * `0.62` keeps it one clear step below the panels while staying above the inner code surface
- * (0.49), so the nesting still reads as depth.
- */
 html[data-bg-image="on"] .embed {
   background-color: color-mix(
     in srgb,
@@ -1480,28 +745,6 @@ html[data-bg-image="on"] .embed {
     transparent
   );
 }
-/* A run of rows from the SAME actor (#75).
- *
- * THE PHANTOM HEIGHT. A continuation renders `<div class="avatar avghost ghosted">` — an
- * empty avatar box. `.avghost` had NO rule of its own, so it inherited `.avatar`'s
- * `height: 38px` + `margin-top: 2px`: every grouped row carried 40px of INVISIBLE height
- * above its embed. That is what made a run read as sparse while the embed itself had no
- * margin at all — the operator measured it as "`avatar avghost ghosted` によってメッセージの
- * 高さが発生していて空白ができてる".
- *
- * So: the continuation's avatar contributes NO height, and the separation between rows in a
- * run is stated explicitly instead of leaking out of an empty box. A few px are wanted —
- * flush rows made consecutive commands hard to read.
- *
- * The model, in four rules that agree by construction:
- *   - a continuation's avatar box has no height;
- *   - a continuation sits GAP_PX below the row above it;
- *   - a run's HEAD keeps the space ABOVE it (it starts a block);
- *   - a run's LAST row gives the space BELOW it back.
- *
- * `--grouped-gap` is one value so the head boundary, the inside gap and the tail boundary
- * cannot drift apart.
- */
 .msg { --grouped-gap: var(--space-2); }
 /* the empty avatar of a continuation: no box, no height, no margin */
 /* the empty avatar of a CONTINUATION: no box, no height, no margin.
@@ -1515,18 +758,8 @@ html[data-bg-image="on"] .embed {
   align-self: flex-start;
 }
 /* a continuation: GAP_PX above it, nothing else */
-/* The horizontal padding must MATCH `.msg`, which uses `var(--space-6)` = 16px. This rule
-   hardcoded 18px, so every continuation row sat 2px right of its own head row — visible as the
-   second and later rows of a grouped tool run being nudged right. Reported as "グループ化された
-   tool の2つ目以降が微妙に右にズレてる". Reference the token rather than the literal, so the two
-   can never drift again. */
 .msg.grouped { padding: 0 var(--space-6); }
 .embed.grouped { margin-top: var(--grouped-gap); }
-/* the FIRST continuation follows the head, so it gets the same gap; the head itself must
-   not also carry bottom padding, or the run's first gap is double.
-   `next-grouped` is set from the component, NOT `:has(+ .msg.grouped)` — a `:has()` here
-   makes the style engine run a sibling-matching pass for every row on every recalc, and
-   this feed renders ~1,100 rows on open (#178). The component already knows the next event. */
 .msg:not(.grouped).next-grouped { padding-bottom: 0; }
 .msg:not(.grouped).next-grouped .embed { margin-bottom: 0; }
 /* the run ENDS here: restore the space below, which is what separates blocks */
@@ -1544,46 +777,12 @@ html[data-bg-image="on"] .embed {
 .embed.running summary .meta::after { content: "⋯"; display: inline-block; margin-left: 6px; animation: blink 1s step-end infinite; color: var(--warn); }
 .embed summary { gap: var(--space-4); }
 
-/**
- * A tool row's LABEL is the only part allowed to shrink.
- *
- * Reported as "横幅が短いときに…タイムラインが画面横幅よりも長くて横スクロールが発生してる".
- * MEASURED at a 520px viewport: `.msg` was 1091px wide, `.embed summary` 1008px — because the label
- * (`<b>$ <command>`) is a flex item with no `min-width: 0`, so it refused to go below its content
- * width and pushed the whole row past the viewport instead of clipping.
- *
- * The copy buttons keep `flex-shrink: 0` (`.toolcopy`), so the shrinking lands on the text, which is
- * the only thing that should ever be cut.
- */
-/**
- * A label rendered from markdown is still ONE line, and the ellipsis has to reach its content.
- *
- * `text-overflow` clips the INLINE content of the box that declares it. A label built by the markdown renderer arrives as
- * `<b class="content inline-md"><p>…</p></b>`, and a child block is not that box's inline content, so the label was simply cut
- * off with no ellipsis ("text-overflow: ellipsis もついてない"). Making the rendered children inline puts them back inside the
- * line box the ellipsis knows about.
- */
 .embed summary .inline-md > *,
 .embed summary .inline-md > * > * {
   display: inline;
   margin: 0;
 }
-/**
- * A header is not body text, so it does not take the body's line-height.
- *
- * `.content` sets `line-height: 1.45` for prose; on a summary label that is 18.85px where a tool header is 18px, and the
- * difference shows as a row that is a hair taller than its neighbours.
- */
 .embed summary .inline-md { line-height: inherit; }
-/**
- * THE LABEL shrinks; the DIM TAIL does not.
- *
- * Reported: a bash header with a long command cut its own execution time off ("長いヘッダーで実行時間が見切れる"). Both were flex
- * items with `min-width: 0`, so the browser shrank BOTH and the tail — the narrowest thing in the row — went to nothing.
- *
- * `RowHead` (`frontend/components/row-head.tsx`) is the one place that decides which is which, and its props are sealed to strings so
- * no caller can slip a third item between them and quietly undo this.
- */
 .embed summary > .rowhead-bold {
   flex: 1 1 auto;
   min-width: 0;
@@ -1601,10 +800,6 @@ html[data-bg-image="on"] .embed {
   font-size: var(--text-xs);
 }
 .embed summary > .rowhead-actor { color: var(--warn); }
-/**
- * The card's `+N −M` line delta (#315): added lines take the palette's ok colour, removed its err — the same two tokens
- * every other green/red in the app uses, so a theme swap carries them too.
- */
 .embed summary > .rowhead-stat { display: inline-flex; gap: var(--space-2); font-family: ui-monospace, Menlo, monospace; }
 .embed summary > .rowhead-stat .add { color: var(--ok); }
 .embed summary > .rowhead-stat .del { color: var(--err); }
@@ -1613,97 +808,25 @@ html[data-bg-image="on"] .embed {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  /**
-   * A tool header is ONE line, and the cut is CSS's.
-   *
-   * Reported twice from opposite sides: "bashとかのツールのヘッダーはCSSのoverflowとかで実装すべき / そうじゃないと画面幅に
-   * よっては折り返しになる場合がある", and earlier the header vanished into `...` because the JS was truncating by a
-   * character count that no longer matched the box. `text-overflow` only applies to a single line, so without `nowrap`
-   * the properties above do nothing and the label wraps instead — the row grows to two lines at one width and one at
-   * another, decided by the command's length rather than by the layout.
-   *
-   * The full command is never lost: the body carries it.
-   */
   white-space: nowrap;
 }
-/**
- * The label carries the FULL command and WRAPS — there is no "fits on one line" rule any more.
- *
- * Sharing `white-space: nowrap` with `.meta` was what kept clipping it: the label stayed one line and ended in an
- * ellipsis, so a narrow window hid the command entirely ("ヘッダーがはみ出して ... になり、展開してもコマンドが見えない").
- * Only the hint next to it may be a single ellipsised line.
- */
 
 .embed summary .mono { font-family: ui-monospace, Menlo, monospace; }
-/**
- * TOOL CARD SURFACES — the transparency ORDER is the contract.
- *
- * Reported as a three-way comparison, which is what settles it:
- *
- *     tool OUTER (summary · duration)   0.75   "意外と悪くない" — unchanged
- *     tool INNER (code · output)        0.525  the one that was not transparent enough
- *     PROMPT BOX                        0.44   more transparent than the tool inner
- *     side panels                       0.82   the most opaque large surface
- *
- * `.toolbody` is the INNER surface (code, output). It used to paint `--bg-darkest` — the same fill
- * as the card around it — so inner and outer were identical. It now steps toward the page, and the
- * prompt box steps further, so the nesting reads as depth rather than as one slab.
- *
- * MEASURED for the operator's theme (`surfaceAlpha: 0.87`, `backgroundDim: 0.9`).
- */
 .toolbody {
   background: color-mix(in srgb, var(--bg-darkest) 70%, transparent);
   border-radius: var(--radius-sm);
-  /**
-   * Right padding is deliberately LARGER than the left: `overflow-y: auto` puts a scrollbar inside
-   * the box, which ate the right gutter and made wrapped text touch the edge ("右側にパディングが
-   * 無くてデザインが悪い"). `scrollbar-gutter: stable` reserves it up front instead of shifting the
-   * text when the bar appears.
-   */
   padding: 6px 14px 6px 8px;
   scrollbar-gutter: stable;
   margin: 4px 0;
   white-space: pre-wrap;
   word-break: break-word;
-  /**
-   * A JSON argument block or a long bash command WRAPS instead of scrolling sideways.
-   *
-   * With `overflow-x` left at `auto` and no `overflow-wrap`, an unbreakable run of characters (a
-   * JSON key, a long `--flag=value`, a minified blob) produced a horizontal scrollbar on the tool
-   * card. Asked for as "bash (他のツールカードも?)のパラメーター欄が横スクロールする (改行したほうが
-   * いいと思った)". `anywhere` also lets the element shrink, so `min-width: 0` is not needed here.
-   */
   overflow-wrap: anywhere;
   overflow-x: hidden;
   max-height: 340px;
   overflow-y: auto;
   font-size: var(--text-sm);
 }
-/**
- * A NESTED code surface must not be the same colour as its parent.
- *
- * A tool card can contain another one — a sub-agent's tool row, or a `wait_children` result that
- * carries output. Both painted `--bg-darkest`, so the inner block was indistinguishable from the
- * outer one and the two read as a single undifferentiated slab. Asked for as "ツールカードのネスト
- * されたとこの背景色をいい感じに統一".
- *
- * Nesting steps one level toward the PAGE instead of repeating the same fill, which is the same
- * rule the whole surface scale follows (a container is denser than what it contains). `:not()`
- * keeps this off the first level, so the common case is unchanged.
- */
 .toolbody .toolbody {
-  /**
-   * A nested block is clearly MORE see-through than its container — 50%, not a token step.
-   *
-   * `color-mix` multiplies the base alpha, so 50% takes the outer 0.75 to 0.375 for this operator's
-   * theme. Reported twice in the same direction: first "内側の要素があまり透明じゃなくて微妙", then,
-   * after an attempt at 92% (which gave 0.69 — barely a step) and another at 70% (0.525),
-   * "さらに悪い … ネスト側も透明度を高める必要がある".
-   *
-   * MEASURED against the surrounding scale after this change: outer 0.75 · nested 0.375 · prompt
-   * box 0.65 · panels 0.82. The inner block is the most open surface in the app, which is right —
-   * it is the deepest content, not a container.
-   */
   background: color-mix(in srgb, var(--bg-darkest) 50%, transparent);
 }
 .toolbody .toolbody .toolbody {
@@ -1711,10 +834,6 @@ html[data-bg-image="on"] .embed {
   background: color-mix(in srgb, var(--bg-darkest) 35%, transparent);
   border: 1px solid var(--line);
 }
-/**
- * The diff body takes the palette's ok/err tokens (mixed, so the text stays readable on every theme) instead of two
- * hard-coded pastel hexes that only matched the default one (#315).
- */
 .toolbody.del { border-left: 2px solid var(--err); color: color-mix(in srgb, var(--err) 70%, var(--fg)); background: color-mix(in srgb, var(--err) 10%, transparent); }
 .toolbody.add { border-left: 2px solid var(--ok); color: color-mix(in srgb, var(--ok) 70%, var(--fg)); background: color-mix(in srgb, var(--ok) 10%, transparent); }
 .toolbody.patch { padding: 4px 8px; }
@@ -1738,14 +857,6 @@ html[data-bg-image="on"] .embed {
 .embed.question.answered { opacity: .75; }
 /* free-text answer row under an ask_user question */
 .qfree { display: flex; gap: var(--space-3); margin-top: 8px; }
-/**
- * The ask_user reply box matches the COMPOSER, not a settings field.
- *
- * MEASURED (headless Firefox, image theme, `surfaceAlpha 0.82`): the main prompt box computed
- * `0.39` while this input was `0.88` — more than twice as dense, so a question read as a dialog
- * bolted onto the timeline instead of part of it ("ask_userのプロンプト欄が背景透過されてないのが
- * 微妙"). It is a prompt box; it uses the prompt box's surface.
- */
 .qfree input {
   flex: 1;
   background: color-mix(
@@ -1766,19 +877,7 @@ html[data-bg-image="on"] .embed {
 .bashelapsed { color: var(--warn); font-size: var(--text-xs); margin-left: 8px; }
 .embed.question .meta { margin-top: 6px; }
 .embed.decision { border-color: var(--acc); background: #5865f20f; }
-/**
- * The decision header is ONE line: glyph, the decision, the hint — the same three slots as a tool header, so it is drawn by the
- * same `RowHead` and inherits the same flex contract (only the label shrinks). It had its own copy of those rules, which is how the
- * glyph ended up INSIDE the `<b>` and forced a break between the glyph and the text ("何故か絵文字とヘッドラインの間に改行がある").
- */
 
-/**
- * Only the BODY, never the header label.
- *
- * The label carries `class="content inline-md"` too, so a descendant selector put `margin-top: 3px` on a flex item inside
- * `summary` — MEASURED: the decision header stood 21.85px tall against a tool header's 18px. Both used the same height, so the
- * extra 3.85px of line box showed as a subtly fat row rather than as an obvious bug.
- */
 .embed.decision > .content { font-size: var(--text-sm); margin-top: 3px; }
 .embed summary { cursor: pointer; user-select: none; list-style-position: outside; }
 .embed summary::marker { color: var(--dim); }
@@ -1818,29 +917,11 @@ html[data-bg-image="on"] .embed {
   background: none; border: 1px solid var(--bg-light); color: var(--dim);
   border-radius: var(--radius-sm); font-size: var(--text-xs); cursor: pointer; padding: 0 5px;
   line-height: 16px; flex-shrink: 0;
-  /**
-   * A FIXED em box, so the feedback glyph cannot resize the button.
-   *
-   * The label swaps `⧉ copy` → `✓` while copying, and with padding-only sizing the button got
-   * narrower — which shifted every sibling in the footer, including the ✎ edit button ("copyボタン
-   * を押すとコピーできたときに横幅が変わるので、editの位置がずれる").
-   *
-   * `min-width` in `em` rather than `px`: the label is text, so the reservation has to follow the
-   * font size. `tabular-nums` is irrelevant here but `white-space: nowrap` is not — a wrapped label
-   * would change HEIGHT instead, which is the same bug one axis over.
-   */
   min-width: 4.6em;
   text-align: center;
   white-space: nowrap;
 }
 .copybtn:hover { color: var(--fg); filter: brightness(1.3); }
-/**
- * Timeline-row details, in the STYLESHEET rather than inline.
- *
- * `style="…"` on a row element is re-parsed and re-applied for every row the feed creates — and
- * this feed holds ~1,100 rows — so a per-row inline style costs far more than the one-off it looks
- * like. These four were the only inline styles left inside components that render per event.
- */
 .answerdone { color: var(--ok); }
 .progembed { border-color: var(--ok); }
 .compactnote { font-size: 11.5px; margin-top: 2px; }
@@ -1854,15 +935,6 @@ html[data-bg-image="on"] .embed {
 .copyrow.below { float: none; margin-bottom: 4px; }
 .msgfoot { display: flex; align-items: center; gap: var(--space-3); margin-top: 4px; color: var(--dim); font-size: var(--text-xs); }
 /* composer image staging + timeline thumbnails */
-/**
- * The attachment strip sits ABOVE the prompt box, in its own row.
- *
- * It used to be the first child of the `form` — a flex row that ends in the buttons — so the chips pushed the
- * textarea aside and the count became a `🖼 2` chip wedged next to `send`. Reported as
- * "添付ファイル欄の設計微妙すぎる (send左の 🖼 2 も含めて) / 多分入力欄上にやったほうがいい".
- *
- * So: a full-width row above the box, chips left-aligned, one `clear` action, no redundant counter.
- */
 .attachrow {
   display: flex; gap: var(--space-3); margin-bottom: 6px; flex-wrap: wrap; align-items: flex-end;
 }
@@ -1878,14 +950,6 @@ html[data-bg-image="on"] .embed {
   position: absolute; top: -5px; right: -5px; width: 16px; height: 16px; min-width: 16px;
   border-radius: 50%; border: none; background: var(--err); color: #fff;
   font-size: var(--text-xs); cursor: pointer;
-  /* #57: two separate defects broke the circle.
-     1. the UA default button padding is still in play — with
-        `* { box-sizing: border-box }` that padding is subtracted from the
-        declared 16px, so the circle came out smaller than its box and the
-        glyph sat off-centre;
-     2. the glyph was NOT flex-centred: `line-height: 1` parks a 9px char on
-        the text baseline inside a 16px box, leaving the ✕ visibly high and
-        left (the same trap .iconbtn fell into in #44). */
   padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
   line-height: 1;
@@ -1909,70 +973,19 @@ details.reasoning .thinkscroll {
   display: flex; flex-direction: column;
   background: var(--term-bg); border-top: 1px solid var(--line);
 }
-/**
- * With a wallpaper on, the terminal joins the rest of the surfaces: the image shows through.
- *
- * The pane itself is xterm's own canvas, which paints from its theme — that alpha is set in
- * `terminal-theme.ts` (the `--surface-alpha-darkest` level, i.e. exactly what code blocks use) and needs
- * `allowTransparency` at construction. These two rules are the
- * frame AROUND that canvas (the drawer and the tab bar), which are plain elements and would otherwise stay
- * opaque and box the image out.
- */
 html[data-bg-image="on"] .termdrawer {
   background: color-mix(in srgb, var(--term-bg) calc(var(--surface-alpha-darkest) * 100%), transparent);
 }
-/**
- * The tab bar paints NOTHING of its own when a wallpaper is on: the drawer beneath it already carries the
- * surface, and two translucent layers composite (0.7 over 0.7 ≈ 0.91) into a strip denser than the pane it
- * labels — the same "two owners of one surface" mistake the code blocks had. The `border-bottom` is what
- * separates the bar, and it costs no opacity to keep.
- */
 html[data-bg-image="on"] .termbar {
   background: transparent;
 }
-/**
- * xterm's own stylesheet paints `.xterm-viewport` BLACK, and that is what you see where the canvas is
- * transparent — so a translucent theme background composited over it produced a black terminal, not a
- * see-through one. MEASURED: with the wallpaper on, the drawer was `… / 0.7` and the viewport was still
- * `rgb(0, 0, 0)`.
- *
- * Scoped to the wallpaper case on purpose: with an opaque theme the canvas covers the viewport anyway, and this
- * stays out of the way of anyone not using an image.
- */
 html[data-bg-image="on"] .xterm .xterm-viewport {
   background-color: transparent;
 }
-/**
- * …and the pane's own frame is what was actually opaque.
- *
- * MEASURED with a wallpaper theme, walking the drawer: `.termdrawer` 0.7 and the xterm surface itself
- * `rgba(13,14,18,0.7)` — correctly translucent — while `.termbody` and `.termpane` painted a solid
- * `rgb(13,14,18)` underneath them. That solid is the black the operator saw, and it is why replacing
- * `--term-bg` or the theme colour changed nothing: the layer above was never the problem.
- *
- * One owner, as with the code blocks: the DRAWER carries the surface, everything inside it paints nothing.
- */
 html[data-bg-image="on"] .termbody,
 html[data-bg-image="on"] .termpane {
   background: transparent;
 }
-/**
- * xterm draws its OWN scrollbar as DOM (`.xterm-scrollable-element > .scrollbar > .slider`) and xterm.css paints
- * the slider near-white. Over a translucent terminal that reads as a bright strip down a dark pane — and it is not
- * a native scrollbar, so `scrollbar-color` does nothing for it (MEASURED: sampling the screenshot put 14px of
- * white at the pane's right edge, matching that element's width).
- *
- * Themed to the foreground at low alpha, and the track left transparent so no opaque column reappears over the
- * wallpaper.
- */
-/**
- * …and the white strip was not xterm's DOM scrollbar at all.
- *
- * `.xterm-viewport` is a real scroll container, so the ENGINE paints a platform scrollbar down its right edge —
- * white on this platform, over a dark translucent pane. MEASURED: setting `scrollbar-width: none` on it turned the
- * white pixels back into the wallpaper, while the element inspection had been chasing xterm's own DOM slider
- * (which is `opacity: 0`). xterm draws its own scrollbar, so the native one is pure duplication.
- */
 .xterm .xterm-viewport {
   scrollbar-width: none;
 }
@@ -1980,12 +993,6 @@ html[data-bg-image="on"] .termpane {
   width: 0;
   height: 0;
 }
-/**
- * The FEED's scrollbar gets the same treatment as the terminal's.
- *
- * It is a real scroll container, so the engine paints a platform scrollbar down its edge: an opaque black column on
- * a theme whose whole point is that the wallpaper shows through every surface. Thin and translucent instead.
- */
 .feed {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--dim) 55%, transparent) transparent;
@@ -2019,24 +1026,8 @@ html[data-bg-image="on"] .termpane {
   color: var(--dim); font-size: var(--text-xs); white-space: nowrap;
   background: var(--bg-mid);
 }
-/* An accent OUTLINE on the active tab and an accent RING on the focused pane meant a blue line
-   ran along the tab strip AND around the terminal at once — two competing "you are here" marks
-   for one idea, both shouting. Selection is now carried by a filled tab plus the pane's own
-   background, which is how VS Code and Alacritty read: the surface tells you, not a border. */
 .termtab.active { color: var(--fg); background: var(--bg-light); }
 .termtab:hover { filter: brightness(1.15); }
-/**
- * The ✕ needs a radius of its own.
- *
- * It paints no background, but the wallpaper-mode blanket hover (`button:hover:where(:not(:disabled))`) does, with
- * `!important` — so hovering the tab's close button showed a SQUARE tint in a pill-shaped tab ("ターミナル ✕ ボタンの
- * 背景に角丸が効いてない"). Rounding the element is enough; the blanket rule then paints a shape that fits.
- */
-/**
- * Scoped to the tab strip, because `.iconbtn` comes LATER in this file and is equally specific — measured 26x26 with a 9px
- * radius when the class was added, which is the standard square, not this one. A mini glyph keeps its own size by being
- * MORE specific than the family it joins, not by being excluded from it.
- */
 .termtabs .tabx {
   /* deliberately 16px, not `--ctl-h`: it lives inside a 2px-padded tab strip, where a 26px square would make the tab taller
      than the strip (#254 keeps it) */
@@ -2082,27 +1073,11 @@ html[data-bg-image="on"] .termpane {
 @starting-style {
   .jump { opacity: 0; transform: translateX(-50%) translateY(6px); }
 }
-/* #142: terminal drawer open → the pill must sit just ABOVE the drawer, not
-   on top of it.
-
-   `bottom` is measured from the pill's containing block, the composer, whose
-   top edge IS the drawer's bottom edge (both are children of the .channel
-   flex column). `100%` resolves to the composer's own height, so the offset
-   is "composer + drawer" whatever the input's current line count — the fixed
-   56px that used to stand in for the composer was shorter than a composer
-   with an expanded input or a hint, and the pill slid down under the drawer
-   by exactly that difference. `--termh` is published on .channel (App.tsx)
-   because a custom property inherits DOWN the tree: set on .termdrawer it
-   never reached this sibling's subtree. */
 .channel:has(.termdrawer) .composer:not(.maximized) .jump {
   top: auto;
   bottom: calc(var(--termh, 300px) + 100% + 6px);
   left: 50%;
 }
-/* maximized, the composer IS the whole column and the drawer is painted over
-   by it, so there is no feed edge to sit on — `bottom` from the drawer height
-   would throw the pill off-screen. Park it top-right (over the textarea, z
-   above the form) where the form's own buttons are not. */
 .channel:has(.termdrawer) div.composer.maximized .jump {
   top: 10px; bottom: auto; left: auto; right: 16px; transform: none;
 }
@@ -2112,11 +1087,6 @@ html[data-bg-image="on"] .termpane {
 .divider-msg.err { color: var(--err); }
 /* live compaction banner — animated so it reads as work in progress */
 .divider-msg.compacting { color: var(--acc); animation: pulse 1.6s ease-in-out infinite; }
-/* Goal / audit lifecycle row (#51). NOT a .divider-msg: that is `display:flex`
-   with ::before/::after rules filling the slack, so anything nested in it is
-   forced onto the SAME row as the label — which is why the audit card used to
-   sit to the right of its label with a left edge that lined up with nothing.
-   This stacks: label, then card beneath, both flush with the feed's cards. */
 .goalline { padding: 4px 18px; color: var(--dim); font-size: var(--text-xs); }
 .goalline-label { display: block; color: var(--dim); }
 .goalline.warn .goalline-label { color: var(--warn); }
@@ -2125,14 +1095,6 @@ html[data-bg-image="on"] .termpane {
 
 .day-divider { display: flex; align-items: center; gap: var(--space-5); padding: 14px 18px 6px; }
 .day-divider::before, .day-divider::after { content: ""; flex: 1; height: 1px; background: var(--bg-light); }
-/**
- * An in-flight indicator for the timeline's FIRST page.
- *
- * Without one, a slow session switch showed the "no events yet" fallback for the whole fetch,
- * which reads as data loss rather than loading. The spinner is the cheapest honest signal: it
- * turns without needing a size, and it is `aria-hidden` because the text beside it already says
- * what is happening.
- */
 .spinner {
   display: inline-block; width: 10px; height: 10px; margin-right: 6px;
   border: 2px solid var(--dim); border-top-color: transparent; border-radius: 50%;
@@ -2149,39 +1111,6 @@ html[data-bg-image="on"] .termpane {
 /* ---- composer ---- */
 .composer { padding: 0 16px 18px; position: relative; }
 .composer form { background: var(--bg-light); border-radius: var(--radius-lg); display: flex; gap: var(--space-4); padding: 10px 12px; align-items: flex-end; }
-/**
- * The maximized composer is the SAME surface as the normal one, only larger — so it takes the
- * prompt box's own alpha, not the panel's.
- *
- * It used `--surface-alpha + 0.06` (0.88 at this operator's 0.87 setting) while `.composer form`
- * used `--surface-alpha-composer` (0.44), so maximizing made the box twice as opaque and the
- * wallpaper stopped showing through: "最大化した入力欄が背景付きテーマで背景透過されてない".
- * Two formulas for one surface is how they drifted apart; there is now one.
- */
-/**
- * Maximizing must not ADD a layer.
- *
- * The wrapper, its `::before` backdrop and the `form` each painted a surface, so the maximized composer composited
- * three translucent fills (≈0.39 over 0.39 over 0.39) and read far denser than the box it grew out of — "入力欄最大化
- * した時の背景透過率が違う". The normal composer paints on the FORM only.
- *
- * So: the wrapper paints nothing, the `::before` backdrop keeps the PANEL alpha (it exists to hide the timeline
- * behind, so it must stay opaque enough to do that), and the form keeps the composer alpha it always had. One
- * surface for the box, one for the backdrop.
- */
-/**
- * Maximizing HIDES the timeline instead of painting over it.
- *
- * Painting over it was the earlier design, and it cannot work: a backdrop opaque enough to hide the feed also
- * hides the wallpaper, and a backdrop translucent enough to show the wallpaper also shows the feed — which is
- * exactly what was reported on 0.37.131 ("#217 : 悪化してそう", with the previous messages legible through the
- * maximized box). One surface cannot be both.
- *
- * So the feed is REMOVED from the picture (`visibility: hidden`, not `display: none`: a display:none scroll
- * container loses its `scrollTop`, and restoring a remembered position is how three rounds of "遥か昔に飛ばされる"
- * happened). What remains behind the composer is the wallpaper, so the composer can be the same translucent panel
- * it is in every other place.
- */
 .channel:has(.composer.maximized) .feed {
   visibility: hidden;
 }
@@ -2189,79 +1118,20 @@ html[data-bg-image="on"] .composer.maximized {
   background-color: transparent;
 }
 html[data-bg-image="on"] .composer.maximized::before {
-  /**
-   * NOTHING — the backdrop's only job was to hide the timeline, and the timeline is now `visibility: hidden`.
-   *
-   * MEASURED in real Firefox (magenta wallpaper, `surfaceAlpha 0.82`), sampling the rendered pixels of the prompt box:
-   *
-   *     normal composer    form alpha 0.39 → the box composites over the WALLPAPER
-   *     maximized          form 0.39 over a 0.82 backdrop → 0.89 effective → the wallpaper is almost gone
-   *
-   * That is the remaining half of "#217 が治ってない": the timeline no longer ghosts through, but the box read as a
-   * solid slab because a second surface was stacked under it. With the feed hidden there is nothing left for the
-   * backdrop to cover, so the maximized box is now the SAME single surface as the normal one.
-   */
   background-color: transparent;
 }
-/**
- * The PROMPT BOX is translucent at PANEL strength, not control strength.
- *
- * `--bg-light` is the raised-control level and, with a wallpaper, sits at `base + 0.12` — i.e.
- * 0.94 at the default 0.82, effectively opaque. That is right for a small button or a select, where
- * a see-through fill would hurt legibility, but the composer is a large area: it read as a solid
- * slab while every surface around it showed the image. Reported as "darkテーマでプロンプト欄が背景
- * 透過されない".
- *
- * It keeps `--bg-light`'s COLOUR (so it still reads as raised) and takes the panel's alpha.
- */
 html[data-bg-image="on"] .composer form {
   background-color: color-mix(
     in srgb,
-    /**
-     * `- 0.22`: the prompt box must be CLEARLY the most see-through LARGE surface.
-     *
-     * MEASURED against this operator's theme (`surfaceAlpha: 0.87`, `backgroundDim: 0.9`) at three
-     * successive values, which is how the target was found rather than guessed:
-     *
-     *     base − 0.00 → 0.87   reported "全く透けてない"
-     *     base − 0.08 → 0.79   still reported as more opaque than v0.35.29's prompt box
-     *     base − 0.22 → 0.65   ← current: visibly open, well below the panels (0.82)
-     *
-     * The reference the operator gave is that the prompt box has always been MORE transparent than
-     * the panels, and the small nudges were not honouring that: 0.79 against panels at 0.82 is a
-     * difference you cannot see. 0.65 is a step you can.
-     *
-     * A dimmed background image is what made the earlier values read as solid — `backgroundDim: 0.9`
-     * leaves so little contrast behind the box that a near-opaque fill is indistinguishable from an
-     * opaque one.
-     */
     var(--bg-light-solid, #343845) calc(var(--surface-alpha-composer) * 100%),
     transparent
   );
 }
 .composer textarea {
   flex: 1;
-  /**
-   * `min-width: 0` is the whole bug (#218), and it is a CSS-only fix.
-   *
-   * A flex item will not shrink below its intrinsic width, and for a `<textarea>` the PLACEHOLDER counts towards that
-   * width — so at the widths where the buttons are still on one row the long hint ("message #… — / for commands · paste
-   * or 📎 to attach images") refused to be clipped and widened the row instead. Measured in real Firefox with the four
-   * candidate rules: `text-overflow: ellipsis` on `::placeholder` works there (and in Chrome the text is simply clipped,
-   * with NO horizontal scroll), so clipping was never the problem — the box was not allowed to get narrower.
-   */
   min-width: 0;
-  /**
-   * …and the BOX must not scroll sideways either. MEASURED in Firefox at 660px: the page and the form were clean but
-   * the textarea itself had `scrollWidth - clientWidth = 15`, i.e. a horizontal scrollbar inside the prompt box, which is
-   * the same complaint one layer down.
-   */
   overflow-x: hidden;
   background: none; border: none; outline: none; color: var(--fg); font: inherit;
-  /* NO max-height here: the JS sets an explicit pixel height capped at MAX_COMPOSER_H
-     (360px). A CSS cap below that silently won the cascade, so every height between 160 and
-     360 was clamped and the box started scrolling instead of growing — the pin then had
-     nothing to correct and the composer appeared frozen. One owner for the height. */
   resize: none; overflow-y: auto; line-height: 1.4;
 }
 /* slash-command popup */
@@ -2277,21 +1147,6 @@ html[data-bg-image="on"] .composer form {
 .cmdrow .muted { font-size: var(--text-xs); }
 /* `:not(.iconbtn)`: the composer also holds icon buttons (📎, ⤢), and a padding meant for the send button made them
    28x26 — a one-glyph button that is not square (#254) */
-/**
- * The send button is an ACTION button, so it takes the same corner as every other one.
- *
- * It set `--radius-lg` (12px) while `.primarybtn`/`.okbtn`/`.runbtn` and the rest use `--radius-md` (8px), which made the one
- * button the operator presses most the only round thing in the composer — reported as "プロンプト send ボタンが何故か他より
- * 圧倒的に角丸、基本ボタンのスタイルオーバーライドはやらないほうがいい". The exception list stays small and explicit: one-glyph
- * buttons (`.iconbtn`), the theme/background pickers and the goal status chips.
- */
-/**
- * The composer's controls align to the BOTTOM, and that is the form's rule — not each button's.
- *
- * `.iconbtn { align-self: center }` exists so a stretched parent cannot turn a one-glyph button into a tall strip, but the
- * composer is the case that genuinely wants the bottom: as the box grows to three lines, a centred `📎` floats up beside the
- * last line while `send` stays down — "添付ボタンがsendボタンと同じ行にないのでプロンプト行数が増えるとズレる".
- */
 .composer form .iconbtn { align-self: flex-end; }
 .composer button:not(.iconbtn) {
   background: var(--acc); border: none; color: white; border-radius: var(--radius-md);
@@ -2300,13 +1155,6 @@ html[data-bg-image="on"] .composer form {
 .composer button:hover { opacity: .9; }
 .composer label { color: var(--dim); font-size: var(--text-xs); display: flex; gap: var(--space-2); align-items: center; white-space: nowrap; }
 .hint { color: var(--dim); font-size: var(--text-xs); margin-top: 5px; }
-/* The FLASH hint takes no layout space.
-   It used to be a normal child of the composer block, so every flash ("copied", "memory saved",
-   a background job finishing) grew the column by a line and pushed the composer and the
-   timeline up, then dropped them back when it cleared. Absolutely positioned under the box
-   instead: readable while it is there, zero layout at any other moment.
-   `pointer-events: none` because it overlaps the composer's padding and must not swallow
-   clicks meant for the textarea. */
 .composer .flashhint {
   position: absolute; left: 22px; bottom: 3px; right: 22px;
   margin: 0; pointer-events: none;
@@ -2321,32 +1169,12 @@ html[data-bg-image="on"] .composer form {
 .helprow:last-child { border-bottom: none; }
 .helprow > b { color: var(--fg); font-weight: 600; white-space: nowrap; }
 .helprow > span { color: var(--dim); line-height: 1.5; }
-/**
- * `↑ ↓` are one key PAIR, so they are one grid cell.
- *
- * Two sibling `<kbd>` elements were two grid ITEMS, so the `minmax(96px, auto)` column split its
- * width between them and the two glyphs rendered at about 2:5 with a gap — reported as "helpの ↑ ↓
- * キーのアイコンの横幅が 2:5 くらいになっててバランスが悪い". Wrapping them makes the pair a single
- * item that sits at its natural width, like every other row.
- */
 .helprow .kbdgroup { display: inline-flex; gap: 3px; align-items: center; }
 .helprow kbd { display: inline-block; min-width: 20px; text-align: center; background: var(--bg-light); border-radius: var(--radius-sm); padding: 1px 5px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: var(--text-xs); color: var(--fg); }
 .helprow code { background: var(--bg-darkest); border-radius: var(--radius-sm); padding: 0 4px; font-size: 11.5px; }
 
 /* ---- right bar ---- */
-/* Drawer-only click-outside layer (#50), same trick as .notifbackdrop.
-   `display:none` outside narrow mode: a full-screen click-catcher around a
-   static column would swallow every click in the app. z-index 4 sits BELOW
-   .rightbar (5) and .rightbarhead (6), so the drawer's own controls still
-   get their clicks. */
 .rightbarbackdrop { display: none; position: fixed; inset: 0; z-index: 4; background: #0004; }
-/* Drawer-only close row (#50). It is a sticky first child INSIDE .rightbar, so
-   the panel's own overflow-y can never scroll the ✕ away. Hidden on wide
-   screens (the ▤ toggle sits in the channel header there); shown by the narrow
-   media query, where the drawer covers that toggle.
-   It needs its own opaque background + bottom border: sticky means later
-   content scrolls UNDER it, and without a background the panel text would show
-   through the ✕ row. */
 .rightbarhead {
   display: none; align-items: center; justify-content: space-between; gap: var(--space-4);
   /* the row spans the panel edge to edge; padding (not a negative margin) does the inset, so no
@@ -2359,28 +1187,8 @@ html[data-bg-image="on"] .composer form {
 /* sections must never compress to fit — the panel scrolls instead */
 .rightbar > * { flex-shrink: 0; }
 .rightbar h3 { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--dim); margin: 14px 0 6px; }
-/* the first SECTION heading sits flush under the panel's top edge. Keyed on
-   `h3:first-of-type`, not `h3:first-child`: the drawer-only ✕ row (#50) is now
-   the panel's first child, so `:first-child` stopped matching and the heading
-   gained a stray 14px gap under the ✕ bar on a narrow screen. */
 .rightbar h3:first-of-type { margin-top: 0; }
 .card { background: var(--bg-darkest); border-radius: var(--radius-lg); padding: 10px; white-space: pre-wrap; word-break: break-word; max-height: 200px; overflow-y: auto; }
-/**
- * A card's BODY never scrolls sideways.
- *
- * `white-space: pre-wrap` on `.card` stops at the first child that re-declares it, and every
- * markdown code fence does exactly that: a fenced block becomes `<pre>`, which sets
- * `white-space: pre`. So a card whose content happened to be command-shaped scrolled horizontally
- * while its neighbours wrapped — measured on the audit card ("🔍️ completion audit started") against
- * the goal card next to it, rendered from the same component.
- *
- * `.toolbody` solved this by hand for tool output. This is the same fix stated once, for every card
- * body, so a new card cannot miss it: the wrapping is enforced on `pre` and `code` themselves,
- * because those are what re-declare it.
- *
- * `min-width: 0` matters as well — a flex or grid child defaults to `min-width: auto` and refuses
- * to shrink below its content even with wrapping enabled.
- */
 .card .cardbody,
 .card pre,
 .card code,
@@ -2409,15 +1217,6 @@ html[data-bg-image="on"] .composer form {
 .card-ok { border-left: 3px solid var(--ok); margin-top: 6px; }
 .card-warn { border-left: 3px solid var(--warn); margin-top: 6px; }
 .card-tool { border-left: 3px solid var(--tool); margin-top: 6px; }
-/**
- * The GOAL card is not a log excerpt — it is the thing the agent is working toward.
- *
- * `max-height: 200px` with `overflow-y: auto` is right for tool output and long results, but on
- * a multi-paragraph goal it silently CLIPPED the text and left an inner scrollbar, which reads as
- * the goal having been truncated on save. Reported with a four-paragraph goal that stopped
- * mid-URL. A goal is authored deliberately and is bounded by what the operator typed, so it sizes
- * to its content instead; the sidebar itself already scrolls.
- */
 .card.goalcard { max-height: none; overflow-y: visible; }
 /* the 📊 runtime card must NOT scroll internally: no max-height here — it
    grows with its content and the PANEL (.rightbar, overflow-y:auto) scrolls
@@ -2457,13 +1256,6 @@ html[data-bg-image="on"] .composer form {
 .msg.pending .msg-head .editbtn { opacity: 1; }
 .msg-head .editbtn:focus-visible { opacity: 1; outline: 2px solid var(--acc); outline-offset: 1px; }
 .msg-head .editbtn:hover { color: var(--acc); }
-/**
- * A row of CONTROLS: input plus buttons.
- *
- * `align-items: center` is the point. A flex row defaults to `stretch`, so an input (33px here) and a 26px button start at the
- * same top and the shorter one looks sunk — MEASURED in the new-agent dialog: `go` at 37px, `↑` at 44px, both in one 33px row.
- * Reported as "go と ↑ の縦位置がズレてて謎".
- */
 .ctlrow { display: flex; gap: var(--space-2); align-items: center; }
 
 .modal textarea { resize: vertical; }
@@ -2500,11 +1292,6 @@ html[data-bg-image="on"] .composer form {
 .modelbox button {
   background: var(--acc); border: none; border-radius: var(--radius-md); color: #fff;
   padding: 6px 10px; cursor: pointer; font-weight: 600; font-size: var(--text-sm); white-space: nowrap;
-  /* The label swaps to "✓ applied" after a successful POST. That is a WIDER string than
-     "apply", and with `flex: 1` in a flex row the button re-measured and nudged the fields
-     above it — the reported layout shift on apply. Reserving the height and letting the
-     width be stable keeps the box still: the row's other children size to content, and the
-     min-width covers the longest label so the flex line does not re-flow. */
   min-width: 7.5em;
   /* fixed height, not padding-derived: an emoji glyph can report a taller line box than the
      same text without one, which is what actually moved the button */
@@ -2526,31 +1313,11 @@ html[data-bg-image="on"] .composer form {
 .ctrlrow .muted { font-size: var(--text-xs); }
 /* skills list (settings → skills): the name is the identifier the agent uses, so it is
    monospace and first; the one-line description follows and wraps */
-/**
- * No `max-height` here.
- *
- * A cap turned the list into a SECOND scroll region inside `.cfgpanel` (which already scrolls),
- * so the section's border ended partway down the visible area with dead space below it — reported
- * as "設定のスキルセクションで、下側に何か置かれてるわけでもないのに、上半分くらいしか枠が入って
- * ない". One scroll owner per panel: the list grows, the panel scrolls.
- */
 /* optional native tools: a label/value pair, same rhythm as the help rows */
 .featgrid { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--space-5); }
 .featrow { display: grid; grid-template-columns: minmax(150px, auto) 1fr; gap: var(--space-4); align-items: baseline; padding: 4px 0; font-size: var(--text-sm); border-bottom: 1px solid var(--bg-light); }
 .featrow:last-child { border-bottom: none; }
 .featrow > b { color: var(--fg); font-weight: 600; white-space: nowrap; }
-/**
- * `min-width: 0` on BOTH the list and each row.
- *
- * A flex item's automatic minimum size is its content, so a row holding a long skill name refuses
- * to shrink and the list grows to 694px inside a 358px panel — the reported horizontal scrollbar.
- * Fixing it on the innermost text (`min-width: 0` on the name) is not enough: the ROW is the flex
- * item of the list, and it re-inflates the moment the list is measured. MEASURED: the name was
- * 321px wide while the row stayed 694px.
- *
- * `minmax(0, 1fr)` on the header's grid track has the same requirement one level down, which is why
- * that is spelled out separately.
- */
 .skilllist {
   display: flex; flex-direction: column; gap: var(--space-2); min-width: 0;
   /* The list is the last containment boundary: a long skill must wrap inside it, never create a panel-wide x-scrollbar. */
@@ -2569,27 +1336,9 @@ html[data-bg-image="on"] .composer form {
   /* its own height: a two-row GRID (caret + name, description under it), which a fixed 26px row squeezed into a centred
      strip and made scroll sideways (#254) */
   height: auto;
-  /**
-   * `minmax(0, 1fr)` for the text column, not `auto`.
-   *
-   * With `auto` the column sizes to its WIDEST content, so a long skill name or description pushed
-   * the row past the panel and produced a horizontal scrollbar. `minmax(0, 1fr)` lets it shrink and
-   * wrap instead — the same fix the goal card needed.
-   */
   display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 2px 7px; align-items: baseline;
   width: 100%; padding: 7px 9px; background: none; border: none; cursor: pointer;
   text-align: left; font: inherit; color: inherit; border-radius: var(--radius-md);
-  /**
-   * `white-space: normal` overrides the GLOBAL `button { white-space: nowrap }`.
-   *
-   * That global exists so a button's box does not change when its label does, which is right for a
-   * control with a short fixed label. This "button" is a row header holding a skill NAME and a
-   * DESCRIPTION, so nowrap did the opposite of what is wanted: the text could not wrap, the header
-   * kept its single-line width (694px), and the panel got a horizontal scrollbar.
-   * MEASURED: with nowrap the row is 694px in a 358px panel; with normal it fits.
-   *
-   * `display: grid` also has to be re-asserted, because the global rule sets `inline-flex`.
-   */
   display: grid;
   white-space: normal;
 }
@@ -2598,14 +1347,6 @@ html[data-bg-image="on"] .composer form {
   color: var(--acc);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
-  /**
-   * `min-width: 0` is REQUIRED, not a tidy-up.
-   *
-   * A grid item's automatic minimum size is its CONTENT, so `minmax(0, 1fr)` on the track was not
-   * enough: a long skill name still pushed the row to 694px inside a 358px panel and produced the
-   * horizontal scrollbar the operator reported. `overflow-wrap` alone cannot help because the item
-   * never gets narrow enough to wrap in the first place. MEASURED at 694px before, 358px after.
-   */
   min-width: 0;
 }
 .skillhead > .skillcaret { color: var(--dim); font-size: var(--text-xs); }
@@ -2616,16 +1357,6 @@ html[data-bg-image="on"] .composer form {
   overflow-wrap: anywhere;
   min-width: 0; /* same reason as the name above */
 }
-/**
- * The skill BODY is rendered markdown, not a `<pre>` of raw source.
- *
- * It was `white-space: pre-wrap` on a `<pre>`, so a SKILL.md full of headings and fenced code showed
- * its own `##` and backtick markers, and long lines could still push the row wide. Asked for as
- * "適切な折り返し(タイムラインのgoalカードのように)と本文のシンタックスハイライトも実装して".
- *
- * The wrapping contract is the goal card's: wrap anywhere rather than overflow horizontally, since
- * a skill names file paths and shell commands that have no spaces to break on.
- */
 .skillbody {
   margin: 0; padding: 8px 10px 10px; border-top: 1px solid var(--line);
   font-size: var(--text-xs); line-height: 1.55;
@@ -2642,17 +1373,6 @@ html[data-bg-image="on"] .composer form {
   padding: 6px 8px;
   border-radius: var(--radius-sm);
   margin: 5px 0;
-  /**
-   * WRAP, do not scroll — the goal card's contract.
-   *
-   * `overflow-x: auto` gave every fenced block its own horizontal scrollbar inside the expanded
-   * body, which is what "skillsの本文を展開すると横スクロールが出る" describes: the bar is INSIDE the
-   * code block, not on the panel. The goal card has no such bar because it wraps, and the operator
-   * asked for the same behaviour ("タイムラインのgoalカードのように").
-   *
-   * Wrapping is also the right call for content that is mostly shell commands: a command broken
-   * across lines is still readable, while a scrollbar hides the end of it.
-   */
   overflow-x: hidden;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2695,16 +1415,6 @@ html[data-bg-image="on"] .composer form {
   /* centre the emoji in the button box. Without this the glyph sits on the
      text baseline, which reads as "not centred" — the first half of #44. */
   display: inline-flex; align-items: center; justify-content: center;
-  /**
-   * CENTRE, not `flex-end`.
-   *
-   * `flex-end` was here so a `align-items: stretch` parent could not pull the button into a tall strip (#44) — but the composer,
-   * which is the case that needed it, sets `align-items: flex-end` on `.composer form` itself. Everywhere else it pushed the
-   * button to the BOTTOM of a taller row: MEASURED in the new-agent dialog, `go` and `↑` sat at top 37px and 44px in the same
-   * 33px row — a 7px drop, reported as "go と ↑ の縦位置がズレてて謎".
-   *
-   * `center` still cannot stretch (a definite height is never stretched), so #44 stays fixed and the ordinary row looks right.
-   */
   align-self: center; flex: 0 0 auto; padding: 0;
   /* hover/active live in THIS block, not a second `.iconbtn` rule: `cssRuleBody()`
      reads the FIRST matching rule, so a later one silently won the cascade while
@@ -2719,45 +1429,17 @@ html[data-bg-image="on"] .composer form {
 /* a hover on 26x24 targets needs more than a colour step to read as "this is a
    control", and the transition keeps a row of buttons from strobing as the
    pointer crosses them. `translateY(-1px)` is the whole affordance: it lifts. */
-/* No lift on hover.
-   Only `.iconbtn` (the small square controls) had `translateY(-1px)`, while the large
-   buttons — `.runbtn`, `.btnrow button` — only brightened. Two different hover languages in
-   one header reads as a bug, and the operator said so: either everything moves or nothing
-   does. Nothing moves: a 1px hop on a 24px control is a large RELATIVE motion, so it was the
-   small buttons that looked wrong. Brightness alone is the cue everywhere. */
 .iconbtn:hover { filter: brightness(1.3); }
 /* toggled-on state (👻 ghost-hide etc.) — a quiet "pressed" look, NOT the
    red notifdot badge (that rendered as a huge red ✕ circle in the corner) */
 .iconbtn.active { background: var(--acc); color: #fff; }
 .overlay { position: fixed; inset: 0; background: #0009; display: grid; place-items: center; z-index: 10; }
 .modal { background: var(--bg-mid); border-radius: var(--radius-lg); padding: 16px 18px; width: min(760px, 94vw); max-height: 88vh; overflow-y: auto; }
-/* Settings has columns that scroll INSIDE it and a footer that must not scroll away,
-   so the modal becomes a flex column with a real height instead of one scrolling box.
-   `:has()` keeps this scoped to the settings dialog — the other modals (new agent,
-   setup) are simple forms and scrolling as a whole is right for them.
-
-   The height is FIXED (`height`, not `max-height`): sizing to content made the whole
-   dialog jump every time the operator changed section, because a two-field section
-   ("runtime") and a ten-provider one differ by hundreds of pixels. A settings window is
-   a place you move around in; its frame must not move with you. `88vh` is the cap so
-   the small sections do not overshoot a short window. */
 .modal:has(.cfgbody) {
   display: flex; flex-direction: column; overflow: hidden;
   height: min(660px, 88vh);
 }
 .modal:has(.cfgbody) > form { min-height: 0; flex: 1; display: flex; flex-direction: column; }
-/**
- * Settings: a vertical rail on the left, one section on the right, footer pinned.
- *
- * The earlier version stacked the five sections in ONE column (a wall of inputs whose
- * extent the operator could not see once a provider held several keys, #170), then
- * moved the menu to a wrapping ROW on top. The row re-wrapped to two lines on a narrow
- * dialog and pushed the panel down whenever the window changed, so the content being
- * read moved under the reader. A rail keeps its width and the panel's top edge fixed.
- *
- * The form is a flex COLUMN with `min-height: 0`: `.cfgbody` takes the remaining
- * height and each column scrolls ITSELF, which is what lets the footer stay put.
- */
 .cfgbody { display: flex; gap: 0; min-height: 0; flex: 1; }
 .modal:has(.cfgbody) { display: flex; flex-direction: column; }
 .cfgmenu {
@@ -2820,10 +1502,6 @@ html[data-bg-image="on"] .composer form {
   flex-direction: row;
 }
 
-/* MCP server cards (#67). Each server is a small card rather than one flat row: it
-   carries a transport choice that reveals a different set of fields, a header editor,
-   a connection test and its result. Flattening those into one row made the URL input
-   a few characters wide on a narrow dialog. */
 .mcpcard {
   border: 1px solid var(--bg-light);
   border-radius: var(--radius-lg);
@@ -2839,26 +1517,9 @@ html[data-bg-image="on"] .composer form {
 /* the discovered tool list. Two lines per tool at most — name, then a truncated description —
    because the point is RECOGNITION ("is the one I want in here"), not documentation. The full
    description is the row's `title`. */
-/**
- * The discovered tool list must not scroll sideways.
- *
- * `code { flex-shrink: 0 }` refused to shrink the tool NAME, and a namespaced MCP name
- * (`mcp__server__some_long_tool`) is long enough to exceed the panel on its own — the row grew and
- * the list scrolled horizontally (reported from the settings panel). A name may WRAP: it is an
- * identifier, so breaking it is ugly but readable, while a horizontal scrollbar hides half the list
- * behind a gesture nobody expects in a settings form.
- */
 .mcptools { list-style: none; margin: 3px 0 0; padding: 0 0 0 2px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mcptools li { display: flex; gap: var(--space-3); align-items: baseline; min-width: 0; color: var(--dim); flex-wrap: wrap; }
 .mcptools code { color: var(--fg); font-size: 11px; min-width: 0; overflow-wrap: anywhere; }
-/**
- * The description WRAPS — it cannot ellipsise.
- *
- * `white-space: nowrap` + `flex: 1 1 10ch` was supposed to shrink the text, but a single description here can be thousands
- * of characters of prose with no break opportunity (a Notion tool's description is a page), and `nowrap` makes that one
- * unbreakable line: the whole settings panel then scrolls sideways — "MCP serversの show 77 tools で横スクロール" (#242).
- * Wrapping costs a few lines inside a collapsed <details> and removes the scroll entirely.
- */
 .mcptool-desc { font-size: 11px; min-width: 0; flex: 1 1 100%; white-space: normal; overflow-wrap: anywhere; }
 /* live connection state — a coloured dot reads faster than the word does */
 .mcpstate { font-size: var(--text-xs); white-space: nowrap; color: var(--dim); }
@@ -2866,14 +1527,6 @@ html[data-bg-image="on"] .composer form {
 .mcpstate.error { color: var(--err); }
 .mcpstate.disabled { color: var(--dim); }
 
-/**
- * The MCP row's secondary action ("disconnect").
- *
- * It carried `class="archrestore"`, which is styled ONLY as `.archrow .archrestore` — so inside an
- * MCP row it had no rule at all and rendered as a browser-default button beside the properly styled
- * 🔑 authorize, which is what read as "disconnect ボタン微妙じゃない?". Its own class, matched to
- * the neighbouring button's size, and `--err` because it destroys the stored grant.
- */
 .mcpdisconnect {
   font-size: var(--text-xs);
   padding: 1px 7px;
@@ -2885,13 +1538,6 @@ html[data-bg-image="on"] .composer form {
 }
 .mcpdisconnect:hover { border-color: var(--err); filter: brightness(1.15); }
 
-/**
- * The credential row inside a server's details.
- *
- * Separated from the tool list above it by a rule and pushed to the far side, so the destructive
- * control is never adjacent to something clicked often. This is the "Delete lives in the edit
- * dialog" placement OpenWebUI uses, not a third button in the row's control strip.
- */
 .mcpdanger {
   display: flex;
   align-items: center;
@@ -2916,10 +1562,6 @@ html[data-bg-image="on"] .composer form {
 }
 .mcpauthorize:hover { filter: brightness(1.12); }
 
-/* archive rows: the entry and its cost go on the left, the two actions on the right.
-   `delete` is the only irreversible control in the settings dialog, so it keeps the
-   danger styling and sits apart from `restore` — a misclick between them must not be
-   the difference between "back" and "gone". */
 .cfgrow.archrow { flex-wrap: nowrap; align-items: center; gap: var(--space-4); }
 .archmain { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; flex: 1; }
 .archmain b { font-size: var(--text-sm); }
@@ -2928,20 +1570,6 @@ html[data-bg-image="on"] .composer form {
 .archrow button { flex: none; white-space: nowrap; }
 .archrow .archrestore { background: var(--acc); border-color: var(--acc); color: #fff; font-weight: 600; }
 .archrow .archrestore:hover { filter: brightness(1.12); }
-/**
- * PHONE WIDTH: the main column owns its width, and the prompt box keeps its height.
- *
- * Reported together from a phone-sized viewport:
- *   1. the top bar's right side was cut off;
- *   2. the timeline scrolled SIDEWAYS, so reading it meant panning;
- *   3. maximizing, and the 📎 button, left the input very short — worse because the attachment
- *      button sits to the LEFT of the box rather than above it.
- *
- * (2) is a missing `min-width: 0` on the flex chain: one wide child (a long unbreakable command or
- * URL in a tool row) sets the min-content width of the whole column, and a scroll container then
- * grows to it. `min-width: 0` on the column plus `overflow-wrap` on the code surfaces is what
- * actually stops the panning; `overflow-x: hidden` alone would silently clip instead.
- */
 @media (max-width: 620px) {
   .chan-head { padding: var(--space-3) var(--space-4); gap: var(--space-2); }
   .chan-head .sub { flex-basis: 100%; } /* the model/session line drops to its own row */
@@ -2982,10 +1610,6 @@ html[data-bg-image="on"] .composer form {
 .modal input[type=url], .modal input[type=email], .modal select, .modal textarea {
   background: var(--bg-darkest); border: 1px solid transparent; border-radius: var(--radius-md); padding: 7px 9px;
   color: var(--fg); font: inherit; outline: none;
-  /* A flex item defaults to min-width:auto (its min-content width), so a long
-     <option> in a <select> refuses to shrink and pushed the new-agent dialog
-     past its 620px box — which made .modal (overflow-y:auto ⇒ horizontal
-     overflow computes to auto too) scroll sideways. Matches .modelbox below. */
   min-width: 0;
 }
 .modal input:focus, .modal select:focus, .modal textarea:focus { border-color: var(--acc); }
@@ -3051,30 +1675,12 @@ html[data-bg-image="on"] .composer form {
   display: flex; align-items: center; gap: var(--space-2); white-space: nowrap;
   color: var(--dim); font-size: var(--text-xs); cursor: pointer;
 }
-/* A FIXED height, not max-height.
-   The new-agent dialog is a directory browser, so its natural height is however many entries the
-   current directory holds — the window visibly jumped while the operator navigated, and on an
-   empty directory it collapsed to almost nothing. Settings solved the same problem with a real
-   height; this does too, so the dialog stays put as you browse. */
 .dirlist { background: var(--bg-darkest); border-radius: var(--radius-md); height: 220px; overflow-y: auto; padding: 4px; }
 .direntry { padding: 4px 8px; border-radius: var(--radius-sm); cursor: pointer; font-size: var(--text-md); }
 .direntry:hover { background: var(--bg-light); }
 
 /* ---------- shiki file preview (FilesPanel modal) ---------- */
 /* wrapper scrolls both axes; the <pre> inside fills it */
-/**
- * The file preview WRAPS; it must not scroll sideways.
- *
- * `overflow: auto` allows both axes, and a `<pre>` from shiki does not wrap, so any line longer than
- * the modal made the whole preview scroll horizontally — reported as "ファイルウィンドウの中が横
- * スクロールする / 折り返しにしたほうがいい". The plain-text fallback in `CodePreview` already declares
- * `white-space: pre-wrap`; the highlighted branch renders shiki's own `<pre>`, so the rule has to be
- * restated here for the element the HTML actually creates.
- *
- * `overflow-x: hidden` is deliberate rather than relying on wrapping alone: a single long token (a
- * base64 blob, a minified path) cannot wrap, and letting it scroll on ONE axis is the thing being
- * fixed. The vertical scroll stays, so a long file is still readable.
- */
 /* no radius: it clipped the first/last characters at the edges, and the plain (no-shiki) path has
    none either — the two must look identical. The vertical scroll stays, so a long file still scrolls. */
 .filepreview { max-height: 62vh; overflow-y: auto; overflow-x: hidden; }
@@ -3085,15 +1691,6 @@ html[data-bg-image="on"] .composer form {
   overflow-wrap: anywhere;
   margin: 0;
 }
-/**
- * shiki's OWN pre/code, which the rule above has to beat.
- *
- * MEASURED after adding the wrap: `.filepreview` and its `<pre>` reported 0px of horizontal
- * overflow while the `<code>` inside still reported 157 — and its `clientWidth` was 0. `<code>` is
- * INLINE, so inside a wrapping `<pre>` it collapses to zero width and keeps its content's intrinsic
- * width, which is what the scrollbar was tracking. It has to be a BLOCK to be laid out at the
- * container's width.
- */
 .shikiwrap .shiki,
 .shikiwrap .shiki pre,
 .shikiwrap .shiki code,
@@ -3107,15 +1704,6 @@ html[data-bg-image="on"] .composer form {
 }
 .shikiwrap .shiki code,
 .shikiwrap code.shiki {
-  /**
-   * `display: block` AND `min-width: 0`.
-   *
-   * `<code>` is an inline element, so inside a wrapping `<pre>` it collapsed to `clientWidth: 0`
-   * while keeping its content's width — MEASURED 0/157 on the element the scrollbar was tracking,
-   * with both ancestors already at 0. `display: block` gives it a box; `min-width: 0` stops a
-   * flex/grid ancestor from refusing to shrink it below its content. This is the same pair
-   * `.toolbody.shiki code` needed for the identical symptom in a tool card.
-   */
   display: block;
   min-width: 0;
   width: auto;
@@ -3148,18 +1736,6 @@ html[data-bg-image="on"] .composer form {
   padding: 5px 14px; cursor: pointer; font-weight: 600; font-size: var(--text-sm);
 }
 .savebtn:disabled { opacity: .4; cursor: default; }
-/**
- * The ACCENT-filled primary action.
- *
- * Several buttons spelled this out as an inline `style="background:var(--acc);border:none;…"`.
- * Inline styles outrank every stylesheet rule, so those buttons ignored the wallpaper treatment
- * entirely and stayed solid tiles while everything around them became outlines — reported as
- * "save goal、save tasks が何故か塗りつぶしボタンになってるのでコンポーネントが適切に切られてない?".
- *
- * They are primary actions, so a solid fill is correct for them; what was wrong is that it came
- * from an inline style rather than from a class the rules can reason about. `.savebtn` already
- * exists for the same role and is excluded from the outline rule; this is its accent twin.
- */
 .primarybtn {
   background: var(--acc); border: none; color: #fff; border-radius: var(--radius-md);
   /* the standard control height — a blanket `button { height }` also shrank the small inline ones (`.copybtn`, the settings
@@ -3193,19 +1769,6 @@ html[data-appearance="dark"] .shikiwrap .shiki span,
 html[data-appearance="dark"] .toolbody.shiki,
 html[data-appearance="dark"] .toolbody.shiki span { color: var(--shiki-dark); }
 .filepreview .shiki,
-/**
- * ANSI SGR colours in tool output.
- *
- * A program that colours its output (Renode's monitor, a test runner, `git --color`) emitted raw
- * `ESC[91m…` bytes and the card showed them literally. `frontend/ansi.ts` turns them into spans with
- * these classes; the PALETTE lives here so tool output is themed like everything else instead of
- * carrying hardcoded hex from a random program.
- *
- * The 16 ANSI names are mapped onto the theme's own semantic tokens wherever one fits (error text
- * uses `--err`, success uses `--ok`, dim uses `--dim`), and the rest are mixes of the foreground so
- * every one of the ten themes gets a readable, coherent set rather than a fixed xterm palette that
- * fights a light background.
- */
 .toolbody.ansi { color: var(--fg); }
 .toolbody.ansi .ansi-bold { font-weight: 700; }
 .toolbody.ansi .ansi-dim { opacity: 0.72; }
@@ -3237,13 +1800,6 @@ html[data-appearance="dark"] .toolbody.shiki span { color: var(--shiki-dark); }
 .toolbody.ansi .ansi-fg-bright-cyan { color: color-mix(in srgb, var(--tool) 80%, var(--fg)); }
 .toolbody.ansi .ansi-fg-bright-white { color: var(--fg); font-weight: 600; }
 
-/**
- * 256-colour and truecolour requests get a NEUTRAL treatment.
- *
- * The colour is the PROGRAM's, not the theme's, and reproducing `rgb(10,20,30)` verbatim is how a
- * light theme ends up with unreadable text. What matters is that the escape is consumed and the
- * text stays legible; the hue is approximated by the accent so the output still reads as "coloured".
- */
 .toolbody.ansi .ansi-fg-ext { color: var(--acc); }
 
 /* backgrounds: translucent tints so 16-colour highlights do not become solid slabs over a photo */
@@ -3266,55 +1822,19 @@ html[data-appearance="dark"] .toolbody.shiki span { color: var(--shiki-dark); }
 .toolbody.ansi .ansi-bg-ext { background: color-mix(in srgb, var(--acc) 22%, transparent); }
 
 .toolbody.shiki {
-  /**
-   * The margin must not depend on which renderer won.
-   *
-   * This said `margin: 0` while the plain `<pre class="toolbody">` keeps `.toolbody`'s `4px 0`, so a tool whose result happened
-   * to be highlighted sat flush against the argument block above it — reported as "tool resultにshikiが当たっていると(?)
-   * ツール引数との間の空間がなくなる". The surface (background, radius, padding) is the shiki wrapper's job; the SPACE between
-   * blocks is the row's, and both renderers now get it from the same place.
-   */
   margin: 4px 0;
   padding: 10px 12px;
   font-size: var(--text-sm);
   white-space: pre-wrap;
   word-break: break-word;
   overflow-wrap: anywhere;
-  /**
-   * NO shiki background here — the tool body owns the surface.
-   *
-   * Shiki reports its own per-theme background as `--shiki-*-bg`, and painting it made the code
-   * block an OPAQUE panel: every tool card showed a solid rectangle where the translucent surface
-   * belonged, which is also why the highlighting looked like it had no effect (the tokens were
-   * there, on a background that had swallowed the theme).
-   */
 }
-/**
- * Shiki's own `<pre>` inside the wrapper must not paint again.
- *
- * `innerHTML` brings `<pre class="shiki">`, which the file-preview rule styles with its own padding
- * and background. Inside a tool card the WRAPPER is the surface, so the inner element is layout
- * only — otherwise the block is inset twice and reads as a nested pane.
- */
 .toolbody.shiki pre.shiki,
 .toolbody.shiki pre.shiki code {
   background: none;
   padding: 0;
   margin: 0;
   font-size: inherit;
-  /**
-   * WRAP, like the plain fallback does.
-   *
-   * `.toolbody` sets `white-space: pre-wrap`, but shiki ships `<pre class="shiki">` with
-   * `white-space: pre` of its own, and the `code` inside it does the same — so the wrapping stopped
-   * at the wrapper. MEASURED on a real tool card: the wrapper was 635px while the inner `code`
-   * measured 1943px, i.e. a horizontal scroll inside a block that was supposed to wrap. Reported
-   * as "ツールカードの引数欄が <pre> は適切な横幅になってるのに、内側の <code> がもっと長い横幅になってて
-   * ちゃんと折り返されてないこともある".
-   *
-   * `min-width: 0` is required as well: a flex/grid child defaults to `min-width: auto`, which
-   * refuses to shrink below its content even with wrapping enabled.
-   */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -3325,68 +1845,12 @@ html[data-appearance="dark"] .toolbody.shiki span { color: var(--shiki-dark); }
 .toolbody.shiki pre.shiki code .line {
   display: inline;
 }
-/**
- * The preview is a CHIP inside the modal, not a sheet of its own.
- *
- * Two measured faults, reported as "背景透過されてない / 極めて透明感が低すぎるし、テーマの色に従ってない":
- *
- *   1. `background: var(--bg-darkest)` painted an OPAQUE fill. `--bg-darkest` is only a
- *      `color-mix(… transparent)` under `html[data-bg-image="on"]`; with no wallpaper it is a plain
- *      hex, so the preview was solid where every other surface lets the theme through.
- *   2. `--bg-darkest` is DARKER than the modal's `--bg-mid`, so the preview read as a different
- *      theme rather than a layer of the same one.
- *
- * `.toolbody` already solves both by mixing the surface at 70% against transparent, which is what
- * makes a code block sit ON its card instead of cutting a hole in it. Same treatment here.
- */
-/**
- * ONE wrapper for every shiki surface.
- *
- * The rules used to be written per container (`.filepreview .shiki`, `.toolbody.shiki`, …), which is
- * why two of the three got it wrong in different ways: the file preview painted an opaque
- * `--bg-darkest`, and the markdown preview still does. A single class means a new shiki surface is
- * correct by construction instead of by remembering three selector lists.
- *
- * The surface is mixed at 70% like `.toolbody`, so a code block sits ON its card and lets the theme
- * through — MEASURED: opaque `--bg-darkest` was `rgb(26,28,34)` while the modal behind it was
- * `rgb(43,46,57)`, i.e. darker than its own container and unrelated to the theme's alpha scale.
- */
 .shikiwrap {
-  /**
-   * NO background and NO border-radius.
-   *
-   * Both were added here and both were wrong. The CONTAINER already paints the right surface — a
-   * `.modal` is `color-mix(--bg-mid-solid … transparent)` with `backdrop-filter: blur(2px)`, and the
-   * operator's point is that a file WITHOUT shiki already looks right because it inherits exactly
-   * that. A wrapper surface made the shiki case a different colour from the plain case in the same
-   * dialog, and its `border-radius` clipped the first/last characters at the edges.
-   *
-   * So this class does only what shiki needs: kill shiki's own inline background, and make the
-   * `<pre>/<code>` wrap. Whatever surface it sits on shows through, identical to the no-shiki path.
-   */
 }
-/* There is deliberately NO rule here forcing shiki's background transparent.
- *
- * shiki is configured with `defaultColor: false` and dual themes, which emits only the CSS variables
- * `--shiki-light-bg` / `--shiki-dark-bg` and NO `background-color` (MEASURED). An `!important` that
- * undoes what the highlighter never did is a rule nobody can reason about — and it silently beat the
- * container's own surface, which is how a MESSAGE code block lost its background entirely
- * ("shikiが効いてるコードブロックの背景色がない").
- *
- * The rule now is the one the operator stated: the surface belongs to the CONTAINER. `.content
- * .shikiwrap` paints a code block; a file preview inherits the modal; a tool row uses `.toolbody`.
- */
 
 /* notification center (pops above the sidebar footer) */
 .notifbtn { position: relative; }
 .notifbtn.has-unread { color: var(--acc); }
-/**
- * The bell's count: a 13px circle that GROWS SIDEWAYS for a second digit.
- *
- * `padding: 2px 4px` around a text line made the box however tall the glyph happened to be and left the digit off-centre
- * ("文字の中央揃えも実装が不足"); at 10px the glyph did not fit at all ("10x10 だと明らかに小さくて文字が溢れる"). A fixed height with
- * `min-width` and `justify-content: center` is a circle for one digit and a pill for two, with the number centred either way.
- */
 .notifdot {
   position: absolute; top: -4px; right: -4px;
   box-sizing: border-box;
@@ -3410,12 +1874,6 @@ html[data-appearance="dark"] .toolbody.shiki span { color: var(--shiki-dark); }
   padding: 8px 12px; border-bottom: 1px solid var(--line);
   font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--dim);
 }
-/**
- * "clear all" sits beside a 26px `.iconbtn` (✕) and had NO rule of its own — only the message-row
- * `.msg-head .editbtn`, which does not apply here — so the browser drew a default button with its own padding and height.
- * Reported as "通知の clear all ボタンのかたちが違う / 高さ保証すべき" (#254). It is the same height as its neighbour and
- * centred the same way.
- */
 /* the header's actions live in one row; the panel renders whatever the caller passes, so this is layout only */
 .notifactions { display: flex; gap: var(--space-2); align-items: center; }
 .notifempty { padding: 10px; }
@@ -3457,33 +1915,10 @@ html[data-appearance="dark"] .toolbody.shiki span { color: var(--shiki-dark); }
    stays FIXED below the form (it used to be pushed offscreen by the grown
    textarea because .composer had no bottom padding room left). */
 .composer { display: flex; flex-direction: column; }
-/* #65: the hint's height must be IDENTICAL maximized or not. It was not: the
-   maximized block overrode line-height and margin-top, so its box was a couple
-   of px taller and the composer's bottom edge moved — first by 8px of padding,
-   then by ~3px once the padding matched. Both came from this one hint.
-
-   So nothing here is overridden for the maximized state. `flex-shrink: 0` is
-   what stops the growing form squeezing it, and it applies to both. */
 .composer .hint { flex-shrink: 0; }
 .composer.maximized {
-  /* #301: start BELOW the session header, not at the top of the column. `--chan-head-h` is the live
-     header height (set from its ResizeObserver in App.tsx); the 0px fallback is the old full-cover
-     behaviour if the measurement has not run yet. The header stays visible and the grown box fills
-     the feed/composer region — "タイムラインのメッセージ表示領域の見かけ上の高さまで広がってほしい". */
   position: absolute; inset: var(--chan-head-h, 0px) 0 0 0; z-index: 5;
-  /**
-   * OPAQUE here would hide the wallpaper, which is exactly what happened: maximizing the composer
-   * painted a solid slab over the whole content column and the background image vanished
-   * ("プロンプト欄を最大化すると背景画像がでてない"). The un-maximized composer already takes the
-   * panel alpha (see `.composer form`); the maximized state must use the SAME surface, or the one
-   * mode that covers the most screen is the one mode that loses the theme.
-   */
   background-color: var(--bg-light);
-  /* #65: the BOTTOM padding must match the normal composer's 18px. It was 10px
-     here, so maximizing moved the hint 8px and the composer's bottom edge with
-     it — which is the whole complaint, and it survived the earlier min-height:0
-     fix because that fixed the form's GROWTH, not its position. The padding
-     here is the only thing anchoring the hint once the wrapper is inset:0. */
   padding: 16px 16px 18px;
 }
 /* maximized: the hint must keep its normal-flow slot under the form — the
@@ -3495,11 +1930,6 @@ html[data-appearance="dark"] .toolbody.shiki span { color: var(--shiki-dark); }
   background: var(--bg-light); z-index: -1;
 }
 .composer.maximized form {
-  /* #65: `min-height: 0` is load-bearing. A flex item will not shrink below
-     its content size, so as the textarea grew line by line the form grew with
-     it — moving the composer's bottom edge and pushing the hint below it down
-     the screen. This lets the form absorb the leftover space and stop where
-     the column ends, leaving the hint on the last row. */
   flex: 1;
   min-height: 0;
   align-items: stretch;
@@ -3536,19 +1966,6 @@ html[data-appearance="dark"] .toolbody.shiki span { color: var(--shiki-dark); }
 /* grouped message rows: tiny hover-only timestamp dot */
 /* grouped (continuation) rows: avatar is faded, full opacity on hover with
    the exact time shown in its tooltip — layout matches the run's first row */
-/**
- * The avatar disc, tinted from the author's own colour (set by rows.tsx as `--author`).
- *
- * `color-mix` with `transparent` rather than an `#rrggbb33` suffix: the suffix only works for a
- * six-digit hex, and it silently produced an invalid colour for any other notation.
- */
-/**
- * Author tones: the fixed palette `authorOf` returns, as classes.
- *
- * `--author` used to be set as an inline custom property on every row (~1,100 elements when a
- * session opens). The palette is closed — one colour per author kind — so a class carries it and the
- * stylesheet is parsed once.
- */
 .tone-you { --author: #faa81a; }
 .tone-agent { --author: #5865f2; }
 .tone-progress { --author: #3ba55d; }
@@ -3561,14 +1978,6 @@ html[data-appearance="dark"] .toolbody.shiki span { color: var(--shiki-dark); }
 .avatar.avghost.ghosted { background: transparent; border-color: transparent; }
 .author { color: var(--author, var(--fg)); }
 
-/**
- * A grouped row fades the DISC, never the glyph.
- *
- * `opacity` on the whole element faded the emoji with it, so a continuation row's 🧩 read as "a
- * washed-out icon" rather than "a quieter row" — the operator's point was that fading the CIRCLE is
- * right and fading the character is not, because a lighter version of an emoji is just a worse
- * emoji. Only the background and border are dimmed; the glyph keeps full contrast.
- */
 .avatar.ghosted {
   transition: background-color .15s, border-color .15s;
 }
@@ -3578,13 +1987,6 @@ html[data-appearance="dark"] .toolbody.shiki span { color: var(--shiki-dark); }
 .notifitem { opacity: 1; }
 .notifitem.read { opacity: .55; }
 .notifitem.read .ntitle { font-weight: 400; }
-/**
- * Square, because `.iconbtn` says so and this rule used to undo it.
- *
- * `width: auto; padding: 0 6px` overrode the square box, so the per-notification ✓/○ was a rectangle next to square buttons
- * everywhere else — reported as "通知単体の ✓ と ○ が正方形じゃない". The one-glyph rule (`test/single-glyph-buttons.test.ts`)
- * catches a MISSING class; this was a class whose own rule took the shape back.
- */
 .nreadbtn { font-size: var(--text-xs); flex-shrink: 0; }
 /* highlight for the row a notification jumped to */
 .flash-target { outline: 2px solid var(--acc); border-radius: var(--radius-lg); transition: outline-color .6s; }
@@ -3600,12 +2002,6 @@ html[data-appearance="dark"] .toolbody.shiki span { color: var(--shiki-dark); }
 h3 .filetoggle { margin-left: 0; }
 
 /* per-session notification badge in the sidebar tree */
-/**
- * A 10px DOT, not a pill.
- *
- * A pill with `padding: 1px 6px` rounds to an ellipse whose axes depend on the digit, so it read as "真円じゃない" (#254). Equal
- * width and height make it a circle whatever the count is.
- */
 .notifbadge {
   margin-left: auto; font-size: var(--text-xs); color: var(--acc);
   background: var(--bg-light); border-radius: var(--radius-pill); padding: 1px 6px;
@@ -3613,56 +2009,14 @@ h3 .filetoggle { margin-left: 0; }
 }
 .agent-item.sel .notifbadge { background: var(--bg-darkest); }
 
-/* ---- #102: three native controls the dark themes never styled ----
- *
- * All three are the browser's own widget, so it paints with the UA default —
- * which is light. `accent-color` (set above) covers only the CHECKED state of a
- * checkbox, and none of them had any rule at all.
- *
- * Every colour is a theme token, so all ten appearances are fixed at once rather
- * than per-theme.
- *
- * NOTE: the BOX background here is not the only thing the UA paints. On a light
- * theme the unchecked box also depends on `color-scheme` being `light`, which is
- * keyed on `html[data-appearance]` near the top of this file — a custom light
- * theme used to fall back to `:root`'s `dark` and the box came out dark.
- */
-
 /* 1. an UNCHECKED checkbox: the box itself, not the tick.
    accent-color colours the check mark once checked; the empty box stayed white. */
 input[type="checkbox"] {
   background-color: var(--bg-darkest);
-  /**
-   * The BOUNDARY of the empty box, and why it needs its own token.
-   *
-   * `--line` is a hairline separator: MEASURED at 1.02–1.09:1 against `--bg-darkest` in every
-   * theme, so the box had no edge at all and an unchecked checkbox was a 14px smudge with nothing
-   * saying "you can click this".
-   *
-   * `--dim` fixed the dark themes (5.9–6.4:1) but not the light ones: 3.72:1 on ramune, 2.6:1 on
-   * strawberry, where the box again washed out — reported as "ramuneは未チェックのチェックボックスの
-   * 背景色が黒系で微妙". `--line-strong` is measured at 2.93–3.05:1 on the darkest of each light
-   * theme's four surfaces — short of the 3:1 WCAG asks for a UI boundary, because the next step
-   * darker stops looking like a control edge. Enough to see the box, which is the report.
-   */
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
 }
 
-/* #112: keep the NATIVE widget. An earlier version replaced it wholesale
-   (`appearance: none`) and drew a "✓" by hand. That fixed the white box and made
-   everything else worse: a hand-drawn glyph at 11px is softer than the platform's
-   own tick, it does not match the theme's type, and it loses the UA's
-   high-contrast and forced-colours handling.
-
-   The reported bug was only ever an UNCHECKED box rendering white, so that is all
-   this needs to touch. The native widget draws its own tick in a colour that
-   contrasts with `background-color`, and `accent-color` (below) tints it per
-   theme. */
-/* 2. the native number-input spinners. These are drawn by the UA in a colour it
-   picks for itself, so they stay white no matter what the field's background is.
-   Both the standard and the prefixed pseudo-elements are needed: Chromium wants
-   -webkit-, and -moz- for the value text keeps Firefox consistent. */
 input[type="number"] {
   appearance: textfield;
   -moz-appearance: textfield;
@@ -3676,11 +2030,6 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-/* 3. the settings window's "+ add custom" / "+ add task" buttons. There was NO
-   rule for a bare <button> anywhere in the sheet — only .composer button and
-   .iconbtn — so these two rendered as unstyled UA buttons: white-on-white text
-   on a white box. Deliberately scoped to .modal so it cannot repaint the
-   composer or the icon buttons, which already have their own styling. */
 .modal > button,
 .modal button:not(.iconbtn):not([class]) {
   background: var(--bg-light);
@@ -3706,17 +2055,6 @@ input[type="number"] {
   outline-offset: 1px;
 }
 
-/* ---- #124: the task list renders and edits at the SAME height ----
- *
- * The preview was `max-height:40vh` and the editor `rows={5}`, so toggling
- * between them resized the panel — and on a tall window the preview started far
- * larger than the editor it replaced, which made the list hard to read and the
- * toggle feel like a jump rather than a view change.
- *
- * One class owns the height for both, so they cannot drift again. `rows={5}`
- * stays on the textarea as its intrinsic minimum; the CSS pins the rendered box
- * so the two agree.
- */
 .todopane,
 .todopane-edit,
 .goalbox {
@@ -3743,77 +2081,11 @@ input[type="number"] {
    hard to scan (fixed-width digits and cramped kanji), so it inherits the UI font. */
 .todopane-edit { font-family: ui-monospace, Menlo, monospace; }
 
-/* ---- content surfaces are OPAQUE whenever a background image is set ----
- *
- * Reported: "背景画像入れてるときにコードブロックとかtoolログとかが透明度0で表示されてる".
- *
- * Cause: a palette value can carry alpha — `normalizeColour` accepts 8-digit hex, so a theme
- * whose `surface (deepest)` was saved as `#1a1c2200` renders `.embed` and `pre` at zero opacity
- * and the photo shows straight through the code. A translucent surface is a legitimate choice
- * for a plain theme, which is why this is not enforced in the palette.
- *
- * But code and tool output are the one place where a transparency decision must not reach:
- * they are read character by character, and they are already distinguished by their BORDER and
- * their monospace face rather than by their fill. So with an image behind the app they get the
- * solid surface, whatever the palette says.
- *
- * Scoped to `[data-bg-image]` so a plain theme keeps whatever the author intended.
- */
-/**
- * TRANSPARENCY IS APPLIED AT THE PALETTE LEVEL, not by listing selectors.
- *
- * The first version named the surfaces that should be translucent (`.content pre`, `.card`, …).
- * Every surface it did not name stayed fully opaque and looked flat beside the ones that were
- * translucent — reported twice, the second time as "UI全体で透明を意識", with the concrete miss being
- * the code block inside an EXPANDED TOOL CARD (a different selector from a markdown code block).
- * A list of selectors is a list of things to forget.
- *
- * So the four surface levels are remapped here instead. Every rule in this file already paints
- * from `--bg-darkest` / `--bg-dark` / `--bg-mid` / `--bg-light`, which means one remap reaches all
- * of them — including surfaces added later, which is the point. The opaque values stay in place
- * for `applyCustomTheme` (it reads them for the theme editor's swatches).
- *
- * `--surface-alpha` is the operator's setting (theme editor slider), default 0.82: high enough
- * that machine output stays legible over a busy photo, low enough that the image shows. The FLOOR
- * is enforced in `sanitizeTheme` — near zero would bring back the bug where a palette colour saved
- * with alpha made code blocks invisible.
- */
-/**
- * A LAYERED transparency scale, not one alpha for everything.
- *
- * One value for all four levels made structurally different things equally see-through: the side
- * panels (which hold navigation and are read at a glance), the settings dialog (read for minutes,
- * with form fields), and inline code (a small raised chip inside body text) all got the same veil.
- * Reported as three separate complaints — the settings panel was TOO transparent, inline code and
- * tool cards were NOT transparent ENOUGH relative to the panels, and the panels themselves wanted
- * ~5% more.
- *
- * So the alpha is now derived per surface LEVEL, from the operator's base setting:
- *
- *   --bg-darkest  (deepest: code chips, cards, tool output)   base - 0.12   ← most see-through
- *   --bg-dark     (panels: sidebar, details, channel)         base
- *   --bg-mid      (raised: inputs, hover rows, menus)         base + 0.06
- *   --bg-light    (controls: buttons, selects, keycaps)       base + 0.12   ← most opaque
- *
- * The ordering is what carries the meaning: a RAISED surface is denser than the panel it sits on,
- * and a chip inside body text is lighter than both, so the UI reads as stacked material instead of
- * a single sheet with holes in it. `max()`/`min()` keep every level inside a legible range no
- * matter what the operator picks.
- */
 html[data-bg-image="on"] {
   --surface-alpha-darkest: max(0.35, calc(var(--surface-alpha, 0.82) - 0.12));
   --surface-alpha-dark: var(--surface-alpha, 0.82);
   --surface-alpha-mid: min(1, calc(var(--surface-alpha, 0.82) + 0.06));
   --surface-alpha-light: min(1, calc(var(--surface-alpha, 0.82) + 0.12));
-  /**
-   * Two surfaces sit OFF the four-level scale because their depth is a deliberate choice, not a
-   * step: a tool card is a layer over the timeline, and a prompt box is the one control the
-   * operator types into (so the photo must show clearly behind it). Both are derived from the same
-   * setting, so the editor's slider still moves them.
-   *
-   * MEASURED with `surfaceAlpha 0.82`: panels 0.77, tool outer 0.62, tool inner 0.49, composer
-   * 0.39 — a monotonic scale, which is what "UI全体で透明を意識" asked for.
-   */
   --surface-alpha-tool: max(0.35, calc(var(--surface-alpha, 0.82) - 0.20));
   --surface-alpha-composer: max(0.35, calc(var(--surface-alpha, 0.82) - 0.43));
 
@@ -3822,15 +2094,6 @@ html[data-bg-image="on"] {
   --bg-mid: color-mix(in srgb, var(--bg-mid-solid, #2b2e39) calc(var(--surface-alpha-mid) * 100%), transparent);
   --bg-light: color-mix(in srgb, var(--bg-light-solid, #343845) calc(var(--surface-alpha-light) * 100%), transparent);
 }
-/**
- * The PANELS sit at `--bg-dark`, which is the operator's base — but a panel is a large flat area
- * read at a glance, so it gets slightly MORE opacity than the base to stay a surface rather than a
- * window: "左右パネル(上含む)はあと5%くらい透明になってほしい" asked for a small nudge, and the
- * settings dialog for a larger one ("背景透過が強すぎた … 左右パネルとおなじくらいかちょっと不透明").
- *
- * They are separate rules because these are large areas where legibility wins, unlike the small
- * chips which are supposed to let the photo through.
- */
 html[data-bg-image="on"] .sidebar,
 html[data-bg-image="on"] .rightbar,
 html[data-bg-image="on"] .chan-head {
@@ -3865,35 +2128,10 @@ html[data-bg-image="on"] .card,
 html[data-bg-image="on"] .mcpresult {
   background-image: none;
 }
-/**
- * A `code` INSIDE a `pre` must not paint a second surface.
- *
- * `html[data-bg-image="on"] .content code` above wins on specificity over the base
- * `.content pre code { background: none }`, so with an image set the inner `code` got the surface
- * colour back — a translucent block inside a translucent block, which renders as a DARKER inner
- * box with a visible double edge. Reported as "コードブロックが描画されるときに <pre> と <code> に
- * それぞれ透明度が当たるので、code側がpreと背景色が違って枠が二重になってる".
- *
- * The `pre` owns the surface; the `code` in it is just the text carrier.
- */
 html[data-bg-image="on"] .content pre code {
   background: none;
   padding: 0;
 }
-/**
- * The appearance section's image block follows the same scale as everything else.
- *
- * This forced `--bg-darkest-solid` — FULLY opaque — which was right when the block contained only
- * the wallpaper preview (a half-transparent preview of the photo is useless). But the block also
- * holds the upload button, the dim slider and the surfaces slider, so the whole row sat as a solid
- * slab in an otherwise translucent dialog. Reported as "appearanceのbackground imageのとこが背景
- * 透過されてない".
- *
- * Only the PREVIEW IMAGE itself needs to stay solid; the row is a normal raised surface — so there is
- * deliberately NO rule for `.bgpreview` here. One was tried and removed: it painted `--bg-mid` behind
- * the row, which read as a stray opaque plane in an otherwise translucent dialog
- * ("変なプレーンができてるので、単純にこのルールを削除して").
- */
 html[data-bg-image="on"] .bgpreview img { background-color: var(--bg-darkest-solid, var(--bg-darkest)); }
 /* the tool list is collapsible: a server can expose dozens, and an always-open list pushed every
    other row off the panel */
@@ -3911,16 +2149,6 @@ html[data-bg-image="on"] .bgpreview img { background-color: var(--bg-darkest-sol
   font-size: var(--text-xs);
 }
 
-/**
- * Background shells: a header badge plus a popover.
- *
- * Design constraint: the header already holds a status badge, a queue badge, a cron badge and five
- * buttons. Adding a permanent sixth control would make it unreadable, so the badge appears ONLY when
- * a job exists — zero cost when there is nothing to say, and its arrival is the signal.
- *
- * The popover is ABSOLUTE so opening it never reflows the feed, and it is dismissed after the
- * question it answers ("what is it doing?") rather than living in the panel.
- */
 .bgjobs { cursor: pointer; border: none; }
 .bgjobs:hover { filter: brightness(1.15); }
 .bgjobs-pop {
@@ -3968,13 +2196,6 @@ html[data-bg-image="on"] .bgpreview img { background-color: var(--bg-darkest-sol
 /* a detached job explains itself instead of showing an empty output box */
 .bgjob-detached { margin-top: 6px; font-size: var(--text-xs); line-height: 1.4; color: var(--dim); }
 
-/**
- * The enlarged-image overlay (#204).
- *
- * `position: fixed` and above everything: it is a modal, and a lightbox that can be scrolled away from is not one.
- * The image itself stops the click so only the backdrop closes it — otherwise clicking to zoom further would
- * dismiss the thing being examined.
- */
 .lightbox {
   position: fixed;
   inset: 0;
@@ -3990,12 +2211,6 @@ html[data-bg-image="on"] .bgpreview img { background-color: var(--bg-darkest-sol
   max-width: 94vw;
   max-height: 92vh;
   object-fit: contain;
-  /**
-   * NO rounded corners: this is a viewer, not a card.
-   *
-   * "添付画像の拡大画面は角丸を止める (画像の端が切れるので)" — a radius clips the picture's own corners, which is exactly
-   * the part somebody enlarged it to look at.
-   */
   border-radius: 0;
   box-shadow: 0 12px 48px rgba(0, 0, 0, .55);
   cursor: default;
@@ -4003,36 +2218,15 @@ html[data-bg-image="on"] .bgpreview img { background-color: var(--bg-darkest-sol
 /* an image you can enlarge should look like one */
 .promptimg { cursor: zoom-in; }
 
-/**
- * A long placeholder must not wrap (#218 "入力欄の横幅が狭いときにプレースホルダーが改行してスクロールが発生").
- *
- * The hint is a full sentence; at a narrow width it wrapped, which made the textarea's line box taller and the
- * composer scroll for text the operator has not typed. The placeholder is a single line that truncates; the real
- * content still wraps normally.
- */
 .composer textarea::placeholder {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/**
- * …and the ELEMENT side of the same rule.
- *
- * `::placeholder { text-overflow: ellipsis }` alone leaves the text as a clipped run at some widths: MEASURED in Firefox
- * at 660px the textarea still had 15px of horizontally scrollable content. The `:placeholder-shown` form is what makes
- * the browser lay the placeholder out as an ELLIPSISED string, which removes the overflow instead of hiding it.
- */
 .composer textarea:placeholder-shown {
   text-overflow: ellipsis;
 }
 
-/**
- * 🎯 goal: the same view/edit shape as ✅ tasks (#206).
- *
- * The header holds the title, the status badge and auto-continue, and WRAPS: MEASURED in a ~360px details panel, a fourth
- * item in the STATUS row overflowed the card, and a non-wrapping header pushes the toggle off the right edge just as
- * easily. The body is one box that toggles between rendered markdown and its textarea, mirroring `.todopane`.
- */
 .goalhead {
   display: flex; align-items: center; gap: var(--space-2);
   flex-wrap: wrap; min-width: 0;
@@ -4057,27 +2251,6 @@ html[data-bg-image="on"] .bgpreview img { background-color: var(--bg-darkest-sol
   margin-bottom: var(--space-1);
 }
 
-/**
- * One loading row for every panel (#239, #246).
- *
- * It is a component (`components/loading.tsx`) so the file tree, the timeline and anything else that fetches cannot describe
- * the same state three different ways.
- */
-/**
- * Centred in the space it occupies, not pinned to the top-left corner.
- *
- * A loading state in a panel is the whole content of that panel while it lasts, so a line hugging the top-left corner reads as
- * "this is what the panel contains" rather than "the panel is not ready" — reported as "パネルの中央に表示してほしい" (#239).
- * `flex: 1` lets it take whatever room its container gives it; a container that does not flex falls back to the padding box.
- */
-/**
- * Centred in the panel it fills — BOTH axes, without needing its parent to be a flex box.
- *
- * The top-left line read as content rather than as "not ready yet" ("パネルの中央に表示してほしい", #239). `flex: 1` alone only
- * centres inside a flex parent; the file panel's `.filebox` is a plain block with a definite height, so this needs its own
- * `min-height` to reach the middle. `100%` against an auto-height parent resolves to auto, i.e. a container that cannot say how
- * tall it is keeps the compact line, which is what the timeline's grid wrapper (`place-items: center`) already centres.
- */
 .loadingrow {
   display: flex; flex: 1; box-sizing: border-box;
   min-height: 100%;
