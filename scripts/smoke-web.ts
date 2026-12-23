@@ -3415,9 +3415,9 @@ console.log("deep render ok: feed rows present");
   box0.dispatchEvent(new w.Event("input", { bubbles: true }));
   await new Promise((r) => setTimeout(r, 40));
   const saveBtn = [...w.document.querySelectorAll("button")].find((b) =>
-    (b.textContent ?? "").includes("save tasks"),
+    (b.textContent ?? "").includes("save todo"),
   );
-  if (!saveBtn) { console.error("#30: no 'save tasks' button"); process.exit(1); }
+  if (!saveBtn) { console.error("#30: no 'save todo' button"); process.exit(1); }
   saveBtn.click();
   await new Promise((r) => setTimeout(r, 120));
 

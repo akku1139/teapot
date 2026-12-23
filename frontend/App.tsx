@@ -5103,7 +5103,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
             )}
           </Show>
           <h3 title="todo.md — a shared checklist in the session dir. Write tasks like '- [ ] fix login'; the agent ticks them off via set_todo, you edit here. With notify on, it's told at its next turn boundary.">
-            ✅ tasks
+            ✅ todo
             <Show when={todoStats().total > 0}>
               <span class="badge" style={todoStats().done === todoStats().total ? "color:var(--ok)" : "color:var(--warn)"}>
                 {todoStats().done}/{todoStats().total} done
@@ -5142,7 +5142,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
             <button
               onClick={saveTodo}
               class="okbtn"
-            >✓ save tasks</button>
+            >✓ save todo</button>
           </div>
 
           <h3 title="latest report_progress snapshot. The harness asks for one after real activity (time AND output gates); errors show under ⚠ problems">📈 progress</h3>
