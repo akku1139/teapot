@@ -4295,6 +4295,11 @@ export class Agent {
         dropped: droppedCount,
         mode,
       });
+      // Compaction deletes lastUsage and the summarize call neither repopulates it nor emits, so
+      // the per-response meter push (#213) never fires on this path. Push the compacted estimate —
+      // with lastUsage null the snapshot falls back to estimateTokens(), the post-compact size —
+      // so the runtime panel moves when the 🗜 row lands instead of waiting for the next LLM call.
+      this.emitSnapshotUpdate();
     } finally {
       this.compactPhase = "";
       // only undo OUR status: a round that started meanwhile owns it now
