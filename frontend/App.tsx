@@ -310,6 +310,10 @@ export default function App() {
   const activeBgImage = () => customThemes().find((t) => t.id === paintedThemeId())?.backgroundImage ?? "";
 
   const [showCfg, setShowCfg] = createSignal(false);
+  const [cfgSection, setCfgSection] = createSignal<string | undefined>(undefined);
+  // Open settings, optionally deep-linked to one nav section. ConfigModal remounts each open, so the
+  // section is read at mount; onClose clears it so the plain gear button reopens on the default tab.
+  const openSettings = (section?: string) => { loadCfg(); setCfgSection(section); setShowCfg(true); };
   let setupNudged = false;
   createEffect(
     () => !!cfg()?.needsSetup,
@@ -5359,7 +5363,12 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
           </h3>
           <Show
             when={tasks().length > 0}
-            fallback={<div class="muted">no scheduled tasks — add them in ⚙️ settings ("scheduled tasks")</div>}
+            fallback={
+              <div class="sched-empty">
+                <div class="muted">No scheduled tasks yet.</div>
+                <button type="button" class="okbtn" onClick={() => openSettings("tasks")}>⚙️ manage scheduled tasks</button>
+              </div>
+            }
           >
             <For each={tasks()}>
               {(t) => (
@@ -5438,7 +5447,8 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
     <Show when={showCfg()}>
       <ConfigModal
         cfg={cfg()}
-        onClose={() => setShowCfg(false)}
+        initialSection={cfgSection()}
+        onClose={() => { setShowCfg(false); setCfgSection(undefined); }}
         announcedOAuth={announcedOAuth}
         skills={agentSkills()}
         hasSelection={!!selected()}

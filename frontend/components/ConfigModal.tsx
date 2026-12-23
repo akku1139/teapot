@@ -349,6 +349,7 @@ interface CfgShape {
 export function ConfigModal(props: {
   cfg: CfgShape;
   onClose: () => void;
+  initialSection?: string | undefined;
   onSaved: () => void;
   announcedOAuth: Set<string>;
   skills: { name: string; description: string }[];
@@ -570,7 +571,8 @@ export function ConfigModal(props: {
   const [err, setErr] = createSignal("");
 
   type Section = "providers" | "runtime" | "appearance" | "mcp" | "tasks" | "archive" | "agents" | "update" | "skills" | "help";
-  const [section, setSection] = createSignal<Section>("providers");
+  // Only internal callers pass a known Section key (e.g. "tasks"); undefined falls back to default.
+  const [section, setSection] = createSignal<Section>((props.initialSection as Section | undefined) ?? "providers");
   /**
    * The MCP panel asks the server for its state when it is the visible section.
    *
