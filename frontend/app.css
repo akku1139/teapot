@@ -1,6 +1,9 @@
 :root {
   --bg-darkest: #1a1c22; --bg-dark: #232630; --bg-mid: #2b2e39; --bg-light: #343845;
   --fg: #dcdee4; --dim: #9298a5; --muted: #6b7280; --line: #1d2027;
+  /* Control border, not a hairline: --line is deliberately faint as a separator, so an unchecked
+     box / outline button needs a stronger edge. Dark themes fall back to this; light themes
+     override --line-strong with a value measured against their own surfaces. */
   --line-strong: #7f8b9c;
   --acc: #5865f2; --ok: #3ba55d; --warn: #faa81a; --err: #ed4245; --tool: #3ba0c9;
   --term-bg: #0d0e12; --term-fg: #dcdee4;
@@ -50,6 +53,9 @@
   font-family:
     "Inter", "Geist", "SF Pro Text", system-ui, -apple-system, "Segoe UI",
     "Helvetica Neue", Arial, sans-serif;
+  /* :root is the dark default. color-scheme paints UA widgets (checkbox, number spinners,
+     scrollbars, select popup, autofill); accent-color only tints the checked state and page CSS
+     cannot reach the UA's internal painting. */
   color-scheme: dark;
 }
 
@@ -137,8 +143,12 @@
   --line-strong: #4a8aae;
 }
 * { box-sizing: border-box; }
+/* One control height app-wide. 26px is set by the square icon buttons: a one-glyph button 2px
+   wider than it is tall reads lopsided, so the standard meets their square size. */
 :root { --ctl-h: 26px; }
 
+/* Bare `button` selector on purpose — lowest specificity, so any class/rule can still opt out
+   with its own height. A :not() exclusion chain here would instead beat those opt-outs. */
 button {
   height: var(--ctl-h);
   line-height: 1;
@@ -149,9 +159,15 @@ button {
   font: inherit;
   transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
+/* filter brightens over any existing background (accent fill, secondary surface, transparent
+   icon button) without this rule knowing the colour; hover brightens, :active settles darker. */
 button:hover:not(:disabled) { filter: brightness(1.12); }
 button:active:not(:disabled) { filter: brightness(0.95); }
 button:disabled { filter: none; }
+/* Wallpaper mode turns buttons into outlines. ALLOWLIST via :where() (zero specificity, so any
+   class/state rule wins on merit) — do NOT rewrite as a :not() blocklist: a new button class would
+   then inherit an outline it never asked for. The !important no-fill rule below beats the :where()
+   outline base, whose specificity is ~0; hover/state fills use color-mix. */
 html[data-bg-image="on"] button:where(:not(.copybtn, .qopt, .themecard, .tabx)) {
   background-color: transparent;
   border: 1px solid var(--line-strong);
@@ -218,6 +234,9 @@ html[data-bg-image="on"] button.runbtn.danger:hover:not(:disabled) {
   border-color: currentColor;
   background-color: color-mix(in srgb, currentColor 16%, transparent);
 }
+/* An engaged control is an inset RING in its own hue, not a fill: hover already owns the faint
+   fill channel, so a filled active state reads as merely hovered. The html[attr] chain is required
+   to beat the wallpaper outline/:where() base. Goal controls use the same shape below. */
 html[data-bg-image="on"] button.iconbtn.active {
   background-color: transparent;
   border-color: var(--acc);
