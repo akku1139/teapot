@@ -1460,10 +1460,10 @@ console.log("deep render ok: feed rows present");
     send("t2", "human");
     for (let i = 0; i < 30; i++) await new Promise((r) => requestAnimationFrame(() => r(null)));
     const text2 = bodyText();
-    if (!text1.includes("tasks updated (operator)") || text2.split("tasks updated (operator)").length < 3) {
+    if (!text1.includes("todo updated (operator)") || text2.split("todo updated (operator)").length < 3) {
       console.error(
         `#todo-by REGRESSION: the todo divider does not say "operator" (operator=${text1.includes("(operator)")}, ` +
-          `legacy human mapped=${text2.split("tasks updated (operator)").length >= 3})`,
+          `legacy human mapped=${text2.split("todo updated (operator)").length >= 3})`,
       );
       process.exit(1);
     }
@@ -4312,7 +4312,7 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
   pushTodo("t2", "human");
   for (let i = 0; i < 30; i++) await new Promise((r) => requestAnimationFrame(() => r(null)));
   const text2 = bodyText();
-  if (!text1.includes("tasks updated (operator)") || text2.split("tasks updated (operator)").length < 3) {
+  if (!text1.includes("todo updated (operator)") || text2.split("todo updated (operator)").length < 3) {
     console.error(`#todo-by REGRESSION: the todo divider does not say "operator" (${text1.slice(-200)})`);
     process.exit(1);
   }

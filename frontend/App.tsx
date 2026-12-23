@@ -1467,7 +1467,7 @@ const isTimelineLive = (): boolean => {
       });
       setTodoDirty(false);
       setTodoViewMode(true);
-      flashHint(`tasks saved${notify && todoDraft().trim() ? " & notification queued" : ""}`);
+      flashHint(`todo saved${notify && todoDraft().trim() ? " & notification queued" : ""}`);
       refreshAgents();
     } catch (ex) {
       flashHint(`save failed: ${(ex as Error).message}`);

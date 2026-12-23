@@ -1,7 +1,7 @@
 /**
  * What a `todo` event means, as the timeline should say it.
  *
- * The row used to read "✅ tasks updated (agent)" whatever happened — the same line for "I finished the parser" and "I added
+ * The row used to read "✅ todo updated (agent)" whatever happened — the same line for "I finished the parser" and "I added
  * three steps". The operator's ask: "アップデートのタイプ(追加、完了、置換など)によって上手いこと". The event carries the counts AND
  * (since that report) the texts, so the row can say which items moved and in which direction.
  *
@@ -74,7 +74,7 @@ export function summarizeTodo(data: TodoEventData | undefined): TodoSummary {
    * `updated`, which claims nothing about direction.
    */
   if (ev === "set") {
-    return { label: `✅ tasks replaced (${who})`, body: "" };
+    return { label: `✅ todo replaced (${who})`, body: "" };
   }
 
   const done = strList(data?.done);
@@ -94,11 +94,11 @@ export function summarizeTodo(data: TodoEventData | undefined): TodoSummary {
   if (removed.length) parts.push(`－ ${removed.length} removed`);
 
   const label = parts.length
-    ? `✅ tasks ${parts.join(" · ")} (${who})`
+    ? `✅ todo ${parts.join(" · ")} (${who})`
     : countsKnown
       ? // an older event: the counts are all it has, so say the counts and do not claim a direction
-        `✅ tasks updated (${who})`
-      : `✅ tasks updated (${who})`;
+        `✅ todo updated (${who})`
+      : `✅ todo updated (${who})`;
 
   const body = [
     ...section(done, glyph("✔", "·")),

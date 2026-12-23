@@ -1,7 +1,7 @@
 /**
- * A `todo` row says WHICH items moved, by update type — not just "tasks updated".
+ * A `todo` row says WHICH items moved, by update type — not just "todo updated".
  *
- * "`✅ tasks updated (agent)` があるけど、これの表示は具体的にできない? 前はツールカードそのまま出してたけど、今はそうじゃないので
+ * "`✅ todo updated (agent)` があるけど、これの表示は具体的にできない? 前はツールカードそのまま出してたけど、今はそうじゃないので
  * アップデートのタイプ(追加、完了、置換など)によって上手いこと".
  *
  * The event already had the counts; it now records the TEXTS too, so the row can name the items. What matters is that the
@@ -71,13 +71,13 @@ test("an ITEM event with no detail at all is 'updated', not 'replaced'", () => {
    * something the event does not say.
    */
   const s = summarizeTodo({ event: "items", by: "operator" });
-  assert.match(s.label, /tasks updated \(operator\)/);
+  assert.match(s.label, /todo updated \(operator\)/);
   assert.equal(s.body, "");
 });
 
 test("a counts-only event (an older log) says 'updated' and claims no direction", () => {
   const s = summarizeTodo({ event: "items", by: "human", matched: 3 });
-  assert.equal(s.label, "✅ tasks updated (operator)", "the wording the operator asked for, and `human` is not the word");
+  assert.equal(s.label, "✅ todo updated (operator)", "the wording the operator asked for, and `human` is not the word");
   assert.equal(s.body, "");
 });
 
@@ -88,7 +88,7 @@ test("an event that names no kind but carries ITEMS is an item update, not a rep
    * that never happened — and that is exactly the fixture the smoke harness uses.
    */
   const s = summarizeTodo({ by: "operator", items: [{ text: "ship it", done: false }] } as never);
-  assert.match(s.label, /tasks updated \(operator\)/);
+  assert.match(s.label, /todo updated \(operator\)/);
   assert.ok(!/replaced/.test(s.label));
 });
 
