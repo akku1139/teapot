@@ -1867,6 +1867,11 @@ html[data-appearance="dark"] .toolbody.shiki span { color: var(--shiki-dark); }
 .shikiwrap {
 }
 
+/* #311: the pre-highlight markdown <pre> and shiki's <pre> must share one line box (13px / 1.45)
+   and one margin collapse — a BFC wrapper would trap the inner pre's 13px margins on the swap. */
+.content pre { font-size: var(--text-sm); }
+.shikiwrap .shiki { overflow-x: visible; }
+
 /* notification center (pops above the sidebar footer) */
 .notifbtn { position: relative; }
 .notifbtn.has-unread { color: var(--acc); }
