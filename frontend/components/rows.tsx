@@ -333,10 +333,16 @@ export function ToolRow(props: { e: Ev; prev?: Ev | undefined; res?: () => Ev | 
                 and `.toolbody` scrolls. A 900-char cut hid the exact line being reviewed. */}
             <pre class="mono toolbody del">{"- " + argStr("old_text")}</pre>
             <pre class="mono toolbody add">{"+ " + argStr("new_text")}</pre>
+            {/**
+             * No success footer: the diff above and the +N −M stat in the header already say what changed, and the
+             * result is the bare word `edited` plus a duration — "edit成功した時はこのライン出さないで欲しい". The model
+             * still receives the full result (including the CRLF/proximity notes); only the redundant timeline line is
+             * hidden. A FAILURE keeps its message, because that is the one thing the operator must see here.
+             */}
             {res() ? (
-              <div class="meta">
-                {oneLine(out(), 120)} · {fmtDur(res()!.data?.durationMs)}
-              </div>
+              res()!.data?.ok === false ? (
+                <div class="meta">{oneLine(out(), 200)} · FAILED</div>
+              ) : null
             ) : (
               <div class="meta">applying…</div>
             )}
@@ -366,7 +372,18 @@ export function ToolRow(props: { e: Ev; prev?: Ev | undefined; res?: () => Ev | 
                 return <div class={"pline" + cls}>{l}</div>;
               })}
             </pre>
-            {res() ? <div class="meta">{oneLine(out().split("\n")[0] ?? "", 140)}{res()!.data?.ok === false ? " · FAILED" : ""}</div> : <div class="meta">validating…</div>}
+            {/**
+             * Same rule as edit_file: on success the patch body and the file/stat header are the whole story, and the
+             * result's first line is the dangling label `patch applied:` (the `U …` summary lines are not rendered, so
+             * only the header showed). Failures keep the error.
+             */}
+            {res() ? (
+              res()!.data?.ok === false ? (
+                <div class="meta">{oneLine(out().split("\n")[0] ?? "", 200)} · FAILED</div>
+              ) : null
+            ) : (
+              <div class="meta">validating…</div>
+            )}
           </>
         );
         break;

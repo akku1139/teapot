@@ -4926,6 +4926,51 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
 }
 
 /**
+ * A successful edit/apply_patch does not leave a redundant result line under the diff (#314 follow-up).
+ *
+ * The card already shows the change (del/add or patch body), the +N −M stat and the file; the result footer was the
+ * bare word `edited · 3ms` for edit_file and the dangling label `patch applied:` for apply_patch (the `U …` summary
+ * lines are not rendered, so only the header showed). The operator asked for that line to be gone on SUCCESS. A
+ * FAILURE must still report, so the inverse is pinned too — hiding the footer must not hide an error.
+ */
+{
+  const sock = appSocket();
+  const push = (seq: number, id: string, type: string, data: Record<string, unknown>) =>
+    sock?.onmessage?.({
+      data: JSON.stringify({
+        kind: "event",
+        agentId: AGENT.id,
+        event: {
+          agent: AGENT.id, id, session: AGENT.session,
+          seq, ts: "2026-01-01T11:40:00Z", branch: "br0", parent: null, type, data,
+        },
+      }),
+    });
+  push(9630, "e-ftr-1", "tool_call", { callId: "c-ftr-ok", name: "edit_file", args: { path: "ok-edit.ts", old_text: "oldA", new_text: "newB" } });
+  push(9631, "e-ftr-2", "tool_result", { callId: "c-ftr-ok", name: "edit_file", result: "edited", ok: true, durationMs: 3 });
+  push(9632, "e-ftr-3", "tool_call", { callId: "c-ftr-patch", name: "apply_patch", args: { patch: "*** Begin Patch\n*** Update File: zp.ts\n@@\n-oldZ\n+newZ\n*** End Patch" } });
+  push(9633, "e-ftr-4", "tool_result", { callId: "c-ftr-patch", name: "apply_patch", result: "patch applied:\nU zp.ts (1 hunk)", ok: true, durationMs: 5 });
+  push(9634, "e-ftr-5", "tool_call", { callId: "c-ftr-fail", name: "edit_file", args: { path: "fail-edit.ts", old_text: "zzz", new_text: "qqq" } });
+  push(9635, "e-ftr-6", "tool_result", { callId: "c-ftr-fail", name: "edit_file", result: "old_text not found in fail-edit.ts", ok: false, durationMs: 2 });
+  for (let i = 0; i < 40; i++) await new Promise((r) => requestAnimationFrame(() => r(null)));
+
+  const txt = bodyText();
+  if (txt.includes("patch applied:")) {
+    console.error(`#edit-footer REGRESSION: a successful apply_patch still shows the dangling result line: ${JSON.stringify(txt.match(/.{0,30}patch applied:.{0,30}/)?.[0])}`);
+    process.exit(1);
+  }
+  if (txt.includes("edited ·")) {
+    console.error(`#edit-footer REGRESSION: a successful edit_file still shows the \`edited · duration\` footer`);
+    process.exit(1);
+  }
+  if (!txt.includes("old_text not found in fail-edit.ts") || !txt.includes("FAILED")) {
+    console.error(`#edit-footer REGRESSION: a failed edit hid its error footer (ok=false must still report)`);
+    process.exit(1);
+  }
+  console.log("deep render ok: successful edits show no result footer; failures still report (#edit-footer)");
+}
+
+/**
  * A command that asked for `background` and then FINISHED inside the startup window is not a background job.
  *
  * The note used to be gated on the ARGUMENT (`isBg`), so this row rendered `runs in background — poll with
