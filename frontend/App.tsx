@@ -1169,6 +1169,9 @@ const isTimelineLive = (): boolean => {
       let changed = false;
       const next = list.map((n) => {
         if (n.read || n.agentId !== agentId) return n;
+        // Ambient/system alerts with no timeline row (background job failure) are not something
+        // the tail-follow/read sweep watched arrive; leave them unread until explicit action.
+        if (!n.eventId) return n;
         changed = true;
         return { ...n, read: true };
       });
@@ -1202,6 +1205,7 @@ const isTimelineLive = (): boolean => {
       selectedAgentId: selected() ?? undefined,
       following: intentFollowing,
       visible: document.visibilityState === "visible",
+      hasTimelineRow: !!n.eventId,
     });
     setNotifs((list) =>
       [{ ...n, id: `n${++notifSeq}`, at: Date.now(), read }, ...list].slice(0, 50),
@@ -4175,7 +4179,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
               onClick={(e: MouseEvent) => {
                 e.stopPropagation();
                 setShowNotifs(!showNotifs());
-                if (!showNotifs()) setNotifs((l) => l.map((n) => ({ ...n, read: true })));
+                if (!showNotifs()) setNotifs((l) => l.map((n) => (n.eventId ? { ...n, read: true } : n)));
               }}
             >
               🔔️<Show when={unreadCount() > 0}><i class="notifdot">{unreadCount()}</i></Show>

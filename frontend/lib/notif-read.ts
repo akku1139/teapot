@@ -18,7 +18,14 @@ export function arrivesRead(opts: {
   following: boolean;
   /** is the tab visible? a hidden tab is not being watched, whatever the scroll position says */
   visible: boolean;
+  /**
+   * Does this notification point at a row actually rendered in the followed timeline?
+   * Ambient/system alerts without one (e.g. a background job failure) are not seen by
+   * tail-following, so the session-level watch heuristic must not mark them read.
+   */
+  hasTimelineRow?: boolean;
 }): boolean {
   if (!opts.visible) return false;
+  if (opts.hasTimelineRow === false) return false;
   return opts.following && opts.selectedAgentId === opts.notifAgentId;
 }
