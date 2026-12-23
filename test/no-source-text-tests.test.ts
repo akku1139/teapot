@@ -46,6 +46,46 @@ const BANNED = [
   /import\(\s*["'`]\.\/helpers\/source\.ts["'`]\s*\)\s*\)\s*\.readSource\(\s*["'`](?:src|frontend)\/[^"'`]*\.tsx?["'`]/,
 ];
 
+/**
+ * The SAME ban for a RAW fs read of implementation source — the evasion bgjobs-anchor.test.ts used:
+ * `readFileSync(new URL("../frontend/App.tsx", import.meta.url))` instead of the `readSource()`
+ * helper, so the helper-based patterns above never saw it (MEASURED: the guard stayed green while a
+ * forbidden source-match test shipped). Covers the observed forms:
+ *   new URL("../frontend/x.tsx") / new URL("../src/x.ts") / "frontend/x.tsx" /
+ *   path.join(import.meta.dirname, "..", "frontend", "lib", "x.ts")
+ */
+const RAW_READ_BANNED = [
+  /(readFileSync|readFile)\s*\([^)]*(?:\.\.\/)?(?:frontend|src)[^)]*\.tsx?["')]/,
+];
+
+/**
+ * RATCHET — files that already raw-read implementation when the blind spot above was closed.
+ *
+ * bgjobs-anchor.test.ts was removed as a forbidden source-match test and is deliberately NOT in
+ * this set, so re-adding that shape fails the guard. The files below are the same pre-existing
+ * legacy genre (a mix of regex source matches and tests that also drive real behaviour); they are
+ * recorded here as the baseline, NOT approved. Do NOT add new files to this set — test behaviour,
+ * the built bundle (scripts/smoke-web.ts), or an AST lint instead. Sweeping the legacy list is a
+ * separate operator decision.
+ */
+const RAW_READ_ALLOWLIST = new Set([
+  "audit-cap-keeps-queued-prompt.test.ts",
+  "compaction-stale-usage.test.ts",
+  "goal-pane-resize.test.ts",
+  "live-counter-reactivity.test.ts",
+  "mcp-alias-comma.test.ts",
+  "mcp-description-roundtrip.test.ts",
+  "mcp-oauth-verifier.test.ts",
+  "pending-echo-owner.test.ts",
+  "regression-fixes.test.ts",
+  "render-cache-bounded.test.ts",
+  "sidebar-collapse.test.ts",
+  "term-ps-dialect.test.ts",
+  "term-ps-parse.test.ts",
+  "theme-preview-uses-small-asset.test.ts",
+  "tool-pairing.test.ts",
+]);
+
 const testFiles = readdirSync(TEST_DIR).filter((f) => f.endsWith(".test.ts"));
 
 test("no test asserts on implementation source (#meta)", () => {
@@ -59,6 +99,9 @@ test("no test asserts on implementation source (#meta)", () => {
 
     for (const line of code.split("\n")) {
       if (BANNED.some((re) => re.test(line))) {
+        offenders.push(`${file}: ${line.trim().slice(0, 100)}`);
+      }
+      if (RAW_READ_BANNED.some((re) => re.test(line)) && !RAW_READ_ALLOWLIST.has(file)) {
         offenders.push(`${file}: ${line.trim().slice(0, 100)}`);
       }
     }
@@ -140,4 +183,16 @@ test("the guard would actually catch a source-comparing test (#meta)", () => {
     BANNED.some((re) => re.test(`readSource("frontend/app.css")`)),
     "a stylesheet read is source-matching too, and must be refused",
   );
+  // the exact evasion bgjobs-anchor.test.ts used — a RAW fs read, not the readSource() helper —
+  // which is why the helper-only guard stayed green while a forbidden source-match test shipped.
+  const rawReadEvasion = [
+    `const app = readFileSync(new URL("../frontend/App.tsx", import.meta.url), "utf8");`,
+    `const panel = readFileSync(new URL("../frontend/components/bg-jobs.tsx", import.meta.url), "utf8");`,
+  ];
+  for (const line of rawReadEvasion) {
+    assert.ok(
+      RAW_READ_BANNED.some((re) => re.test(line)),
+      `the guard must catch the raw-read shape that slipped through: ${line}`,
+    );
+  }
 });

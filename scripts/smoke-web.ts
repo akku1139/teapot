@@ -4350,8 +4350,8 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
    * Reported: "タイムライン上の ⚙️ 1 のことね、これ押しても何も開かない". Two causes: the badge's ⚙️ is the settings glyph (a
    * different meaning entirely), and the panel was anchored to `.channel` — `top: calc(100% + 6px)` measured from the
    * bottom of the whole timeline column, so it opened outside the viewport and, being absolutely positioned inside a flex
-   * row, dragged the layout with it. The header is the anchor now (test/bgjobs-anchor.test.ts pins the CSS) and this pins
-   * the wiring: press it and a dialog appears inside the header; press ✕ and it goes.
+   * row, dragged the layout with it. The header is the anchor now; this pins the wiring: press the badge and a dialog
+   * appears inside the header; press ✕ and it goes.
    */
   const sock = appSocket();
   sock?.onmessage?.({
