@@ -644,6 +644,28 @@ export default function App() {
     };
   };
 
+  /**
+   * Expose the channel header's height to CSS as `--chan-head-h` (#301).
+   *
+   * The maximized composer is absolutely positioned over the whole column, which also covered the
+   * session header. `top: var(--chan-head-h)` bounds it to the region BELOW the header (the feed /
+   * composer area). Measured from the live header rather than hardcoded, because the header wraps to
+   * a second row on narrow widths (`flex-wrap`). The header's DOM parent is the `.channel` section —
+   * Solid's `<Show>` adds no wrapper element — so the custom property set there inherits to the composer.
+   *
+   * The ref returns the ResizeObserver disconnect as its cleanup: Solid calls it when the header
+   * unmounts (the `sel()?.id` `<Show>` toggles the header against the "select an agent" fallback).
+   */
+  const trackChanHead = (el: HTMLElement | null): void | (() => void) => {
+    if (!el) return;
+    const channel = el.parentElement;
+    const update = () => channel?.style.setProperty("--chan-head-h", `${el.offsetHeight}px`);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  };
+
   const attachFeedObserver = (f: HTMLElement | null) => {
     if (!f) return;
     attachGestureLatch(f);
@@ -4209,7 +4231,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
           * rebuilt; the rows are diffed by `<For>` and the element keeps its scroll position.
           */}
         <Show when={sel()?.id} fallback={<div style="display:grid;place-items:center;height:100%" class="muted">select an agent</div>}>
-          <header class="chan-head">
+          <header class="chan-head" ref={trackChanHead}>
             {}
             <Show when={narrow()}>
               <button

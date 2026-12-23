@@ -3466,7 +3466,11 @@ html[data-appearance="dark"] .toolbody.shiki span { color: var(--shiki-dark); }
    what stops the growing form squeezing it, and it applies to both. */
 .composer .hint { flex-shrink: 0; }
 .composer.maximized {
-  position: absolute; inset: 0; z-index: 5;
+  /* #301: start BELOW the session header, not at the top of the column. `--chan-head-h` is the live
+     header height (set from its ResizeObserver in App.tsx); the 0px fallback is the old full-cover
+     behaviour if the measurement has not run yet. The header stays visible and the grown box fills
+     the feed/composer region — "タイムラインのメッセージ表示領域の見かけ上の高さまで広がってほしい". */
+  position: absolute; inset: var(--chan-head-h, 0px) 0 0 0; z-index: 5;
   /**
    * OPAQUE here would hide the wallpaper, which is exactly what happened: maximizing the composer
    * painted a solid slab over the whole content column and the background image vanished

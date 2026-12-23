@@ -20,8 +20,10 @@ const app = readFileSync(new URL("../frontend/App.tsx", import.meta.url), "utf8"
 
 
 test("the panel is rendered inside the header, and is a component", () => {
-  assert.match(app, /<header class="chan-head">/, "the header exists");
-  const headStart = app.indexOf('<header class="chan-head">');
+  // `[^>]*` / the quote-terminated prefix tolerate extra attributes on the header (e.g. a ref),
+  // which must not move the anchor this test is really about: the popover lives INSIDE the header.
+  assert.match(app, /<header class="chan-head"[^>]*>/, "the header exists");
+  const headStart = app.indexOf('<header class="chan-head"');
   const headEnd = app.indexOf("</header>", headStart);
   const inside = app.slice(headStart, headEnd);
   assert.match(inside, /<BgJobsPanel/, "the panel belongs to the header, not to the app root");
