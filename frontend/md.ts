@@ -340,7 +340,7 @@ function renderEscaped(lines: string[]): string {
     // navigate the harness away in the same tab — the timeline is the operator's
     // workspace, and losing it to a link click loses the session view (#link-tab).
     s = s.replace(
-      /(?<!["'=\w])(https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?"')\]])/g,
+      /(?<!["'=\w])(https?:\/\/[^*\s<>"')\]]*[^*\s<>"')\].,;:!?"')\]])/g,
       '<a href="$1" rel="noopener noreferrer" target="_blank">$1</a>',
     );
     // emphasis — triple first, then bold, then italic; permissive about inner
