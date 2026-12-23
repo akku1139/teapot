@@ -464,6 +464,7 @@ export class Agent {
   private pendingSubReport = "";
   private compactPhase = "";
   private awaitingUser = false;
+  private heldHarness: { source: string; text: string }[] = [];
   /**
    * The event id of the question the loop is parked on.
    *
@@ -1846,6 +1847,14 @@ export class Agent {
      */
     clientId?: string,
   ): string {
+    // A parked question is the operator's to answer: a harness/scheduler prompt that arrives
+    // meanwhile is held here (invisible — not queued, not logged) and released only when the
+    // operator's own prompt resumes the round (#278).
+    if (this.awaitingUser && source !== "user") {
+      this.heldHarness.push({ source, text });
+      if (this.heldHarness.length > 24) this.heldHarness.shift();
+      return "";
+    }
     if (this.parkedByTool) {
       this.toolAbort.abort();
       this.toolAbort = new AbortController();
@@ -2061,9 +2070,17 @@ export class Agent {
   start(reason = "start"): void {
     const pendingStop = this.stopRequested;
     if (this.status === "running" && !pendingStop) return;
+    // A parked question is the operator's to answer: only a queued USER prompt may unpark it.
+    // Harness/scheduler starts stay parked; held harness prompts are released after the answer
+    // is queued, preserving order (#278).
+    if (this.awaitingUser) {
+      if (!this.pendingPrompts.some((p) => p.source === "user")) return;
+      this.awaitingUser = false;
+      this.pendingQuestionId = "";
+      for (const h of this.heldHarness.splice(0)) this.enqueuePrompt(h.text, h.source);
+    }
     this.stopRequested = false;
     this.stopSeq++;
-    this.awaitingUser = false;
     void this.enqueue(async () => {
       await this.ensureReady();
       this.setStatus("running", reason);
