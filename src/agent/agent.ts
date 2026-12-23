@@ -11,6 +11,7 @@ import { turnAnchor } from "./timing.ts";
 import { isBareAcknowledgement } from "./ack.ts";
 import { claimsContextLimit, claimsOwnLimit, usageLine } from "./context-claim.ts";
 import { usageAfterLastCompaction } from "./restore-usage.ts";
+import { isPlaceholderContent } from "./sentinel.ts";
 import { compactionNotice } from "./compaction-notice.ts";
 import { isDegenerateRepeat, isRepeatedThought } from "./loop-guard.ts";
 import { namesBlocker, reportsAttempt } from "./blocker.ts";
@@ -3109,14 +3110,14 @@ export class Agent {
 
       // `assistantTurn` carries the thinking, which is what `reasoning_content` is sent from (#187)
       const m = assistantTurn(res.message, res.reasoning);
-      const isPlaceholder = m.content === "(tool call)" || m.content === "(no content)";
+      const isPlaceholder = isPlaceholderContent(m.content, !!m.tool_calls?.length);
       await this.log.append("message", this.currentSession, this.currentBranch, {
         role: "assistant",
         content: isPlaceholder ? "" : (m.content ?? ""),
         toolCalls: m.tool_calls?.map((c) => ({ id: c.id, name: c.function.name })),
         reasoning: res.reasoning,
       });
-      this.lastAssistantText = m.content ?? "";
+      this.lastAssistantText = isPlaceholder ? "" : (m.content ?? "");
       this.lastReasoning = res.reasoning ?? "";
       /**
        * Reset the "stop was questioned" counters only on REAL work.
