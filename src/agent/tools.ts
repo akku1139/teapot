@@ -2746,22 +2746,66 @@ export async function executeTool(name: string, rawArgs: string, ctx: ToolContex
    * server-side and does not reduce the `/tools` element count, which is what this provider caps).
    */
   if (name === SEARCH_TOOL) {
-    let args: { query?: unknown; offset?: unknown } = {};
+    let args: { query?: unknown; server?: unknown; offset?: unknown } = {};
     try {
       args = rawArgs.trim() ? (JSON.parse(rawArgs) as typeof args) : {};
     } catch {
       return { ok: false, result: `${SEARCH_TOOL}: arguments are not valid JSON` };
     }
     const query = typeof args.query === "string" ? args.query.slice(0, 200) : "";
+    const server = typeof args.server === "string" && args.server.trim() ? args.server.slice(0, 200) : undefined;
     const offset = Number.isSafeInteger(Number(args.offset)) ? Math.max(0, Number(args.offset)) : 0;
     const catalog = catalogFor(ctx);
-    const { entries, total, nextOffset } = catalog.search(query, offset);
+    const result = catalog.search(query, offset, server ? { server } : {});
+    const { entries, total, nextOffset, mode } = result;
     // a discovered entry is the ONLY thing run_tool will accept, and only for this turn
     for (const e of entries) catalog.remember(e.id);
+
+    if (result.serverError) {
+      return {
+        ok: true,
+        result: JSON.stringify({
+          error: `Unknown or ambiguous MCP server "${server}".`,
+          availableServers: result.servers ?? [],
+          note: "Use one of the listed server names exactly, or omit `server` to search all servers.",
+        }, null, 1),
+      };
+    }
+
+    if (mode === "browse") {
+      const start = entries.length ? offset + 1 : 0;
+      const end = offset + entries.length;
+      const scope = result.server ? ` for server "${result.server}"` : "";
+      const pageNote = nextOffset != null
+        ? `Showing ${start}-${end} of ${total}${scope}. Call again with offset=${nextOffset}${result.server ? `, server: "${result.server}"` : ""} for the next page.`
+        : entries.length
+          ? `End of list: ${start}-${end} of ${total}${scope}.`
+          : `Nothing to show${scope} (total ${total}).`;
+      return {
+        ok: true,
+        result: JSON.stringify({
+          mode: "browse",
+          ...(result.server ? { server: result.server } : {}),
+          showing: entries.length ? `${start}-${end}` : "0",
+          totalMatches: total,
+          tools: entries.map((e) => ({
+            tool_id: e.id,
+            server: e.server,
+            name: e.name,
+            description: e.description.slice(0, 160),
+          })),
+          nextOffset,
+          note: `${pageNote} Compact list without input schemas. To call a tool, narrow with a query${result.server ? " within this server" : ""} (e.g. search_tools({${result.server ? `server: "${result.server}", ` : ""}query: "..." })) to load its inputSchema, then run_tool with tool_id.`,
+        }, null, 1),
+      };
+    }
+
     return {
       ok: true,
       result: JSON.stringify(
         {
+          mode: "search",
+          ...(result.server ? { server: result.server } : {}),
           tools: entries.map((e) => ({
             tool_id: e.id,
             server: e.server,
@@ -2773,7 +2817,7 @@ export async function executeTool(name: string, rawArgs: string, ctx: ToolContex
           nextOffset,
           ...(entries.length
             ? { note: "Run one with run_tool, copying tool_id exactly." }
-            : { note: "No match. Try another keyword, or an empty query to browse." }),
+            : { note: "No match. Try another keyword, an empty query to browse, or check the server name." }),
         },
         null,
         1,
