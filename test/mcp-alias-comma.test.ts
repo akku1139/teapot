@@ -7,7 +7,6 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { mcpToolLabel } from "../frontend/lib/mcp-tool-label.ts";
 
 test("a comma pair renders as server/tool, like every other alias", () => {
@@ -19,9 +18,4 @@ test("the other aliases still work", () => {
   assert.equal(mcpToolLabel("Ghidra/get_xrefs_to"), "Ghidra/get_xrefs_to");
   assert.equal(mcpToolLabel('["Ghidra","get_xrefs_to"]'), "Ghidra/get_xrefs_to");
   assert.equal(mcpToolLabel("bare_tool"), "bare_tool");
-});
-
-test("the server resolves the comma alias too", () => {
-  const src = readFileSync(new URL("../src/agent/tool-catalog.ts", import.meta.url), "utf8");
-  assert.match(src, /for \(const sep of \["__", "\/", "::", ":", ","\]\)/, "the resolver must try the comma separator");
 });

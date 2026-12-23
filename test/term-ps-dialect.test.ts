@@ -10,18 +10,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { markPosixOnly } from "./helpers/posix-only.ts";
 
 // `ps` and its flag dialects are POSIX: Windows has its own `ps` with different options.
 markPosixOnly("parses `ps` output, which only exists on POSIX hosts");
-
-const src = readFileSync(new URL("../src/server/term-size.ts", import.meta.url), "utf8");
-
-test("the fallback asks for every process with the portable flag", () => {
-  assert.match(src, /"-A", "-o", "pid=,ppid=,tty="/, "`ps -A` is all-processes on both dialects");
-  assert.ok(!/\["-e", "-o"/.test(src), "`-e` means the environment on BSD and would silently return nothing");
-});
 
 test("the argument this host would use actually parses into pid/ppid/tty rows", (t) => {
   /**

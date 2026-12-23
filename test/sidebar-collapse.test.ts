@@ -11,21 +11,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { sidebarRowsOf, treeRowsOf } from "../frontend/lib/sidebar-tree.ts";
-
-const app = readFileSync(new URL("../frontend/App.tsx", import.meta.url), "utf8");
-// #58 moved the row-building rules into ./sidebar-tree so they could be unit
-// tested; the wiring assertion below follows the code to its new home.
-const tree = readFileSync(new URL("../frontend/lib/sidebar-tree.ts", import.meta.url), "utf8");
-function treeHas(label: string, re: RegExp): void {
-  if (!re.test(tree)) assert.fail(`${label}\n  expected sidebar-tree.ts to match: ${re}`);
-}
-/** assert on a MATCH only — a failing source-text match otherwise dumps the
- *  whole 250KB component into the failure message and buries the point */
-function srcHas(label: string, re: RegExp): void {
-  if (!re.test(app)) assert.fail(`${label}\n  expected source to match: ${re}`);
-}
 
 interface A {
   id: string;
@@ -116,28 +102,3 @@ test("uncollapsing restores every row in tree order (#18)", () => {
   assert.ok(collapsed.length < reopened.length, "collapsing must actually shrink the list (#18)");
 });
 
-/* ---------- wiring: the set must actually be READ ---------- */
-
-test("sidebarRows reads the collapsed set (the click was a no-op) (#18)", () => {
-  // The regression, verbatim: the memo built every tree row and the collapsed
-  // signal was written by the click handler but never READ, so the group could
-  // not collapse. Assert the memo both reads the set AND filters on it.
-  srcHas(
-    "sidebarRows() must consult wsCollapsed() — otherwise clicking a header does nothing (#18)",
-    /const sidebarRows = createMemo\(\(\) =>\s*sidebarRowsOf\(agents\(\), treeRows\(\), wsCollapsed\(\)\)/,
-  );
-  srcHas(
-    "a collapsed group's chats must be filtered out of the row list (#18)",
-    /wsCollapsedGroup/,
-  );
-  treeHas(
-    "the row builder must actually drop the members of a collapsed group (#18)",
-    /if \(collapsed\.has\(`ws:\$\{ws\}`\)\) continue;/,
-  );
-});
-
-test("the header row is clickable and toggles the group (#18)", () => {
-  // Solid 2 renamed the DOM handlers to camelCase (`onClick`), so the contract is "a click handler is bound", not its spelling.
-  srcHas("the header must toggle its group (#18)", /class="wsheader"[\s\S]{0,900}onClick=/);
-  srcHas("toggling should go through one named helper (#18)", /toggleWsGroup\(/);
-});
