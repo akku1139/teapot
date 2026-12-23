@@ -4393,6 +4393,17 @@ export class Agent {
         } catch (err) {
           const name = (err as Error).name;
           if (this.stopRequested || name === "StopRequested" || isContextOverflow(err)) throw err;
+          // Retry only clearly transient failures (#324: empty completion / timeout / 429 / 5xx /
+          // reset). A persistent error must trip the auto-compaction circuit breaker (#150)
+          // rather than multiply attempts inside every pass.
+          const msg = String((err as Error).message ?? "");
+          const transient =
+            /empty completion/i.test(msg) ||
+            /tim(?:ed? ?out|eout)/i.test(msg) ||
+            /timeout/i.test(name) ||
+            /\b(?:429|500|502|503|504)\b/.test(msg) ||
+            /ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up/i.test(msg);
+          if (!transient) throw err;
           if (attempt >= maxAttempts) throw err;
           const waitMs = waits[Math.min(attempt - 1, waits.length - 1)]!;
           await this.log.append("system_note", this.currentSession, this.currentBranch, {
