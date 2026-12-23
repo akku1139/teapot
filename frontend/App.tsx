@@ -4357,7 +4357,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
               {}
               <IconBtn icon="🗄" title="archive this agent — reversible: it leaves the list but keeps its config and history (restore in ⚙️ settings → archive)" onClick={archiveSelected} />
               <IconBtn icon="⑂" title="fork: branch off the conversation here — try things without disturbing the main line" onClick={forkSelected} />
-              <IconBtn icon="⌨" title="terminal (t)" onClick={toggleTerm} />
+              <IconBtn icon="⌨" title="terminal (t)" active={termOpen()} onClick={toggleTerm} />
               {}
               <IconBtn icon="▤" title="toggle details panel (d)" active={showRight()} onClick={toggleRight} />
             </span>
