@@ -39,5 +39,16 @@ test("the marker says how much was kept, and a short text is untouched", () => {
   const text = "  1| short\n  2| text";
   assert.equal(clipLines(text, 100_000), text, "nothing to cut: no marker");
 
-  assert.match(clipLines(gutterText(), MAX), /\n\.\.\. \[truncated at \d+ bytes \/ \d+ total\]$/);
+  const input = gutterText();
+  const out = clipLines(input, MAX);
+  assert.match(out, /\n\.\.\. \[truncated at \d+ bytes \/ \d+ total\]$/);
+
+  const m = out.match(/\n\.\.\. \[truncated at (\d+) bytes \/ (\d+) total\]$/);
+  assert.ok(m, "marker parses");
+  const at = Number(m![1]);
+  const total = Number(m![2]);
+  assert.equal(total, input.length, "total is the full input length");
+  assert.ok(at < total, `the cut offset must be below total (regression: both printed ${at}/${total})`);
+  const kept = out.slice(0, out.indexOf("\n... [truncated"));
+  assert.equal(at, kept.length, "at reports the retained prefix length");
 });

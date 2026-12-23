@@ -116,7 +116,8 @@ export function clipLines(s: string, max: number): string {
   const head = s.slice(0, room);
   const cut = head.lastIndexOf("\n");
   const body = cut > 0 ? head.slice(0, cut) : head;
-  return body + marker(s.length);
+  // The length probe above passes s.length for max digits; the real marker reports the kept offset.
+  return body + marker(body.length);
 }
 
 function clip(s: string, max: number): string {
