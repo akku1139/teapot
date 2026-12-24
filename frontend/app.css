@@ -168,7 +168,7 @@ button:disabled { filter: none; }
    class/state rule wins on merit) — do NOT rewrite as a :not() blocklist: a new button class would
    then inherit an outline it never asked for. The !important no-fill rule below beats the :where()
    outline base, whose specificity is ~0; hover/state fills use color-mix. */
-html[data-bg-image="on"] button:where(:not(.copybtn, .qopt, .themecard, .tabx)) {
+html[data-bg-image="on"] button:where(:not(.copybtn, .qopt, .themecard, .tabx, .cfgmenu-item)) {
   background-color: transparent;
   border: 1px solid var(--line-strong);
   color: var(--fg);
@@ -1433,7 +1433,7 @@ html[data-bg-image="on"] .composer form {
 .modal:has(.cfgbody) { display: flex; flex-direction: column; }
 .cfgmenu {
   display: flex; flex-direction: column; gap: var(--space-1);
-  flex: 0 0 148px;            /* a label never wraps; the panel takes the rest */
+  flex: 0 0 168px;            /* a label never wraps; the panel takes the rest */
   padding: 2px 10px 2px 0;
   border-right: 1px solid var(--bg-light);
   border-bottom: none;
@@ -1442,20 +1442,28 @@ html[data-bg-image="on"] .composer form {
 .cfgmenu-item {
   /* its own height: a full-width menu row sized by its padding, and a fixed 26px shrank it to a centred strip (#254) */
   height: auto;
-  display: block; width: 100%; text-align: left;
-  background: transparent; border: 1px solid transparent; border-radius: var(--radius-md);
-  color: var(--dim); font: inherit; font-size: var(--text-sm); padding: 7px 9px; cursor: pointer;
+  display: flex; align-items: center; gap: var(--space-3); width: 100%; text-align: left;
+  background: transparent; border: none; border-radius: var(--radius-md);
+  color: var(--dim); font: inherit; font-size: var(--text-sm); padding: 7px 10px; cursor: pointer;
   white-space: nowrap;
 }
 .cfgmenu-item:hover { color: var(--fg); background: var(--bg-darkest); }
 .cfgmenu-item.on {
-  color: var(--fg); background: var(--bg-darkest); border-color: var(--acc);
+  color: var(--fg); background: var(--bg-darkest);
   font-weight: 600;
-  /* a left marker: the border alone reads as a hover state, and the operator could
-     not tell which section they were on at a glance */
+  /* the active row is marked by a left accent bar, not a box outline */
   box-shadow: inset 2px 0 0 var(--acc);
 }
-.cfgmenu-label { pointer-events: none; }
+html[data-bg-image="on"] .cfgmenu-item.on {
+  background-color: color-mix(in srgb, var(--acc) 16%, transparent) !important;
+}
+/* every section glyph sits in the SAME 20x20 box so the column reads as one list */
+.cfgmenu-icon {
+  width: 20px; height: 20px; flex: 0 0 20px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 15px; line-height: 1; pointer-events: none;
+}
+.cfgmenu-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .cfgpanel { flex: 1; min-width: 0; padding: 2px 0 2px 14px; overflow-y: auto; }
 /* a panel section is hidden, not unmounted: the form is one submit, so its inputs
    must stay in the DOM for `save` to read them, and switching back must not reset

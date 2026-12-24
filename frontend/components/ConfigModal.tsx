@@ -643,18 +643,18 @@ export function ConfigModal(props: {
       if (sec === "archive") void refreshArchived();
     },
   );
-  const SECTIONS: { key: Section; label: string; hint: string }[] = [
-    { key: "providers", label: "🧦 providers", hint: "endpoints, API keys, default models" },
-    { key: "appearance", label: "🎨 appearance", hint: "theme, custom palettes, background image" },
-    { key: "runtime", label: "⚙️ runtime", hint: "context budget, retries, spawn depth" },
-    { key: "tasks", label: "⏰ scheduled tasks", hint: "cron prompts run against an agent" },
-    { key: "mcp", label: "🔌 MCP servers", hint: "external tool servers exposed to every agent" },
-    { key: "archive", label: "🗄 archive", hint: "agents you put away — restore or delete for good" },
-    { key: "agents", label: "👥 agents", hint: "what exists (read-only)" },
-    { key: "update", label: "⬆️ live update", hint: "restart onto a newer build" },
-    { key: "skills", label: "🧠 skills", hint: "reusable playbooks available to the selected session" },
-    { key: "help", label: "❔️ help", hint: "keyboard shortcuts and what each toggle does" },
-    { key: "info", label: "\u2139 info", hint: "version and runtime metrics" },
+  const SECTIONS: { key: Section; icon: string; label: string; hint: string }[] = [
+    { key: "providers", icon: "🧦", label: "providers", hint: "endpoints, API keys, default models" },
+    { key: "appearance", icon: "🎨", label: "appearance", hint: "theme, custom palettes, background image" },
+    { key: "runtime", icon: "⚙️", label: "runtime", hint: "context budget, retries, spawn depth" },
+    { key: "tasks", icon: "⏰", label: "scheduled tasks", hint: "cron prompts run against an agent" },
+    { key: "mcp", icon: "🔌", label: "MCP servers", hint: "external tool servers exposed to every agent" },
+    { key: "archive", icon: "🗄", label: "archive", hint: "agents you put away — restore or delete for good" },
+    { key: "agents", icon: "👥", label: "agents", hint: "what exists (read-only)" },
+    { key: "update", icon: "⬆️", label: "live update", hint: "restart onto a newer build" },
+    { key: "skills", icon: "🧠", label: "skills", hint: "reusable playbooks available to the selected session" },
+    { key: "help", icon: "❔️", label: "help", hint: "keyboard shortcuts and what each toggle does" },
+    { key: "info", icon: "ℹ️", label: "info", hint: "version and runtime metrics" },
   ];
 
   const agentIds = () => (props.cfg.agents ?? []).map((a) => a.id);
@@ -847,6 +847,7 @@ export function ConfigModal(props: {
                   aria-current={section() === sec.key ? "page" : undefined}
                   onClick={() => setSection(sec.key)}
                 >
+                  <span class="cfgmenu-icon" aria-hidden="true">{sec.icon}</span>
                   <span class="cfgmenu-label">{sec.label}</span>
                 </button>
               )}

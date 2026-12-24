@@ -2249,6 +2249,28 @@ console.log("deep render ok: feed rows present");
       console.error(`#settings REGRESSION: no section menu (${menu.length} items, ${panels.length} panels)`);
       process.exit(1);
     }
+    {
+      const cs = (el: Element) => w.document.defaultView.getComputedStyle(el as never);
+      const icons = menu.map((m) => m.querySelector(".cfgmenu-icon")).filter((x): x is HTMLElement => !!x);
+      if (icons.length !== menu.length) {
+        console.error(
+          `#settings REGRESSION: ${icons.length} of ${menu.length} section rows carry a .cfgmenu-icon — the glyph is not a fixed box`,
+        );
+        process.exit(1);
+      }
+      const boxes = new Set(icons.map((el) => `${cs(el).width}x${cs(el).height}`));
+      if (boxes.size !== 1) {
+        console.error(
+          `#settings REGRESSION: section icons do not share one box size (${[...boxes].join(", ")}) — the glyphs render at different sizes`,
+        );
+        process.exit(1);
+      }
+      const border = parseFloat(cs(menu[0]!).borderTopWidth || "0");
+      if (border > 0) {
+        console.error(`#settings REGRESSION: a section row draws a ${border}px border — the rail is meant to be borderless`);
+        process.exit(1);
+      }
+    }
     const visible = () =>
       [...w.document.querySelectorAll(".cfgpanel fieldset")].filter((f) => {
         const cs = w.document.defaultView.getComputedStyle(f);
