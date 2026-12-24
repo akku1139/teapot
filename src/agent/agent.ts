@@ -2189,6 +2189,10 @@ export class Agent {
   private progressRequestedThisRound = false;
   /** the agent called report_progress in this round — a report is not a stop (#215) */
   private reportedThisRound = false;
+  /** did this round call any tool other than finish / ask_operator / background bash? (#318) */
+  private toolCalledThisRound = false;
+  /** bounded empty-reply resends within this round (#318) */
+  private emptyReplyRetries = 0;
   /** how many forced continues this round has issued (diagnostics only — the bound is on PROGRESS, not on reports) */
   private reportedNudges = 0;
   /** consecutive forced continues that produced no work at all: the model is repeating, not progressing */
@@ -3090,6 +3094,8 @@ export class Agent {
      */
     this.reportedThisRound = false;
     this.workedThisRound = false;
+    this.toolCalledThisRound = false;
+    this.emptyReplyRetries = 0;
     /**
      * …and the nudge BUDGET resets per round too.
      *
@@ -3242,6 +3248,32 @@ export class Agent {
       // `assistantTurn` carries the thinking, which is what `reasoning_content` is sent from (#187)
       const m = assistantTurn(res.message, res.reasoning);
       const isPlaceholder = isPlaceholderContent(m.content, !!m.tool_calls?.length);
+      /**
+       * After a tool call, a turn that carries no visible text and no tool calls is an empty reply, not an
+       * answer to the operator (#318). The failing response is NOT pushed to history: resend the exact same
+       * context so the model gets another chance to produce the text. finish ends the round, ask_operator
+       * parks it, and a background bash is waiting on a job, so none of those count as "called a tool".
+       */
+      const visibleText = isPlaceholder ? "" : String(m.content ?? "");
+      if (!m.tool_calls?.length && !visibleText.trim() && this.toolCalledThisRound) {
+        if (this.emptyReplyRetries < 3) {
+          this.emptyReplyRetries += 1;
+          await this.log.append("system_note", this.currentSession, this.currentBranch, {
+            event: "llm-retry",
+            attempt: this.emptyReplyRetries,
+            waitMs: 0,
+            where: "empty-reply",
+            error: "the model returned no text after a tool call — resending the same context",
+          });
+          continue;
+        }
+        await this.log.append("system_note", this.currentSession, this.currentBranch, {
+          event: "empty-reply-stalled",
+          attempts: this.emptyReplyRetries,
+          detail:
+            "the model kept returning no text after tool calls — stopping instead of resending the same context again",
+        });
+      }
       await this.log.append("message", this.currentSession, this.currentBranch, {
         role: "assistant",
         content: isPlaceholder ? "" : (m.content ?? ""),
@@ -3312,6 +3344,12 @@ export class Agent {
          * note that still says `ask_user` all keep working. The spec advertises only `ask_operator`.
          */
         const toolName = call.function.name === "ask_user" ? "ask_operator" : call.function.name;
+        if (
+          toolName !== "finish" &&
+          toolName !== "ask_operator" &&
+          !(toolName === "bash" && safeParse(call.function.arguments).background === true)
+        )
+          this.toolCalledThisRound = true;
         const meta = this.metaHandlers[toolName as MetaToolName];
         if (meta) {
           if ((await meta(call, m)) === "end") {
