@@ -5303,7 +5303,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
           </For>
 
           {}
-          
+
           </>
           )}
         </Show>
