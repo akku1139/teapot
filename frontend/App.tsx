@@ -1478,6 +1478,7 @@ const isTimelineLive = (): boolean => {
   const [todoDraft, setTodoDraft] = createSignal("");
   const [todoViewMode, setTodoViewMode] = createSignal(true);
   const [todoDirty, setTodoDirty] = createSignal(false);
+  const [todoNotify, setTodoNotify] = createSignal(true);
   let todoSeededFor = "";
   createEffect(
     () => {
@@ -1495,8 +1496,12 @@ const isTimelineLive = (): boolean => {
     },
   );
   const saveTodo = async () => {
-    const notify = (document.getElementById("todo-notify") as HTMLInputElement)?.checked ?? true;
+    const notify = todoNotify();
     if (!selected()) return;
+    if (!todoDraft().trim()) {
+      flashHint("task list is empty — nothing to save");
+      return;
+    }
     try {
       await api(`/api/agents/${selected()}/todo`, {
         method: "POST",
@@ -1505,7 +1510,7 @@ const isTimelineLive = (): boolean => {
       });
       setTodoDirty(false);
       setTodoViewMode(true);
-      flashHint(`todo saved${notify && todoDraft().trim() ? " & notification queued" : ""}`);
+      flashHint(`todo saved${notify ? " & notification queued" : ""}`);
       refreshAgents();
     } catch (ex) {
       flashHint(`save failed: ${(ex as Error).message}`);
@@ -4000,7 +4005,11 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
   );
   const setGoal = async (e: Event) => {
     e.preventDefault?.();
-    if (!selected() || !goalDraft().trim()) return;
+    if (!selected()) return;
+    if (!goalDraft().trim()) {
+      flashHint("goal is empty — nothing to save");
+      return;
+    }
     try {
       await api(`/api/agents/${selected()}/goal`, {
         method: "POST",
@@ -4015,6 +4024,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
       setGoalVerifyDraft("");
       setGoalDirty(false);
       setGoalViewMode(true); // back to the rendered view, like saving the task list
+      flashHint(`goal saved${goalNotify() ? " & notification queued" : ""}`);
       refreshAgents();
     } catch (ex) {
       flashHint(`goal save failed: ${(ex as Error).message}`);
@@ -5165,7 +5175,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
               <input type="checkbox" checked={goalNotify()} onChange={(e) => setGoalNotify(e.currentTarget.checked)} />
               notify agent
             </label>
-            <button type="button" class="primarybtn" onClick={(e) => void setGoal(e)}>✓ save goal</button>
+            <button type="button" class="primarybtn" disabled={!goalDraft().trim()} onClick={(e) => void setGoal(e)}>✓ save goal</button>
             </Show>
           </div>
           <Show when={sel()!.goal.audit}>
@@ -5218,11 +5228,17 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
               style="display:flex;align-items:center;gap:4px;font-size:11.5px;white-space:nowrap;cursor:pointer"
               title="queue a harness prompt telling the agent the task list changed"
             >
-              <input id="todo-notify" type="checkbox" checked /> notify agent
+              <input
+                id="todo-notify"
+                type="checkbox"
+                checked={todoNotify()}
+                onChange={(e) => setTodoNotify(e.currentTarget.checked)}
+              /> notify agent
             </label>
             <button
               onClick={saveTodo}
               class="okbtn"
+              disabled={!todoDraft().trim()}
             >✓ save todo</button>
             </Show>
           </div>

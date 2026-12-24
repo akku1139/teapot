@@ -3717,6 +3717,80 @@ console.log("deep render ok: feed rows present");
     process.exit(1);
   }
 
+  {
+    // the notify choice is a SIGNAL (like goalNotify), not a literal `checked` attribute that resets
+    // when the editor unmounts between view modes
+    const notifyBox = w.document.getElementById("todo-notify") as HTMLInputElement | null;
+    if (!notifyBox) {
+      console.error("#todo-unify check: no todo notify checkbox in edit mode — vacuous");
+      process.exit(1);
+    }
+    notifyBox!.checked = false;
+    notifyBox!.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 40));
+    const toView = [...w.document.querySelectorAll("button")].find(
+      (b) => (b.getAttribute("title") ?? "") === "rendered checklist",
+    ) as HTMLElement | undefined;
+    if (!toView) {
+      console.error("#todo-unify check: no toggle to view mode — vacuous");
+      process.exit(1);
+    }
+    toView?.click();
+    await new Promise((r) => setTimeout(r, 60));
+    const toEdit = [...w.document.querySelectorAll("button")].find(
+      (b) => (b.getAttribute("title") ?? "") === "edit markdown",
+    ) as HTMLElement | undefined;
+    if (!toEdit) {
+      console.error("#todo-unify check: no toggle back to edit mode — vacuous");
+      process.exit(1);
+    }
+    toEdit?.click();
+    await new Promise((r) => setTimeout(r, 60));
+    const notifyBox2 = w.document.getElementById("todo-notify") as HTMLInputElement | null;
+    if (!notifyBox2) {
+      console.error("#todo-unify REGRESSION: the notify checkbox vanished after toggling the view");
+      process.exit(1);
+    }
+    if (notifyBox2!.checked !== false) {
+      console.error(
+        "#todo-unify REGRESSION: the tasks notify checkbox resets to checked when the view is toggled — " +
+          "the goal pane keeps its choice",
+      );
+      process.exit(1);
+    }
+    notifyBox2!.checked = true;
+    notifyBox2!.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  {
+    // an empty draft cannot be saved for EITHER pane: the button is disabled and no POST is sent
+    const liveBox = () => w.document.getElementById("todo-input") as HTMLTextAreaElement | null;
+    const saveBtn = () =>
+      [...w.document.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("save todo")) as
+        | HTMLButtonElement
+        | undefined;
+    const cur = liveBox()?.value ?? "";
+    if (!liveBox() || !saveBtn()) {
+      console.error("#todo-unify check: no todo editor or save button — vacuous");
+      process.exit(1);
+    }
+    liveBox()!.value = "";
+    liveBox()!.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 60));
+    if (!saveBtn()?.disabled) {
+      console.error("#todo-unify REGRESSION: an empty task list leaves 'save todo' enabled — the goal pane refuses empty saves");
+      process.exit(1);
+    }
+    liveBox()!.value = cur || "- restored task";
+    liveBox()!.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 60));
+    if (saveBtn()?.disabled) {
+      console.error("#todo-unify REGRESSION: 'save todo' stayed disabled after the draft was filled in");
+      process.exit(1);
+    }
+  }
+  // the notify view round-trip above unmounted/recreated TodoEditor: re-point the #30 reference
+  box = (w.document.getElementById("todo-input") as HTMLTextAreaElement | null) ?? box;
   const TYPED = "- half-typed task that must survive";
   box.focus();
   box.value = TYPED;
@@ -5035,6 +5109,65 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
   if (![...w.document.querySelectorAll("label")].some((l) => (l.getAttribute("title") ?? "").includes("new goal"))) {
     console.error("#244 REGRESSION: the goal edit mode has no notify checkbox");
     process.exit(1);
+  }
+  {
+    // goal keeps its notify choice across a view round-trip (the tasks pane does too now)
+    const notifyLabel = [...w.document.querySelectorAll("label")].find((l) =>
+      (l.getAttribute("title") ?? "").includes("new goal")) as HTMLElement | undefined;
+    const notifyInput = notifyLabel?.querySelector("input") as HTMLInputElement | null;
+    if (!notifyInput) {
+      console.error("#goal-pane check: no goal notify checkbox input — vacuous");
+      process.exit(1);
+    }
+    notifyInput!.checked = false;
+    notifyInput!.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 40));
+    const toView = [...w.document.querySelectorAll("button")].find(
+      (b) => (b.getAttribute("title") ?? "") === "rendered goal",
+    ) as HTMLElement | undefined;
+    toView?.click();
+    await new Promise((r) => setTimeout(r, 60));
+    const backToEdit = [...w.document.querySelectorAll("button")].find((b) =>
+      /edit the goal/i.test(b.getAttribute("title") ?? "")) as HTMLElement | undefined;
+    backToEdit?.click();
+    await new Promise((r) => setTimeout(r, 60));
+    const label2 = [...w.document.querySelectorAll("label")].find((l) =>
+      (l.getAttribute("title") ?? "").includes("new goal"));
+    const input2 = label2?.querySelector("input") as HTMLInputElement | null;
+    if (!input2 || input2.checked !== false) {
+      console.error("#goal-pane REGRESSION: the goal notify checkbox did not keep its unchecked state across the view toggle");
+      process.exit(1);
+    }
+    input2!.checked = true;
+    input2!.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  {
+    // an empty goal draft disables its save button just like the tasks pane
+    const saveGoalBtn = () =>
+      [...w.document.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("save goal")) as
+        | HTMLButtonElement
+        | undefined;
+    const goalInput = w.document.getElementById("goal-input") as HTMLInputElement | HTMLTextAreaElement | null;
+    if (!goalInput || !saveGoalBtn()) {
+      console.error("#goal-pane check: no goal input or save button — vacuous");
+      process.exit(1);
+    }
+    const orig = goalInput!.value;
+    goalInput!.value = "";
+    goalInput!.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 60));
+    if (!saveGoalBtn()?.disabled) {
+      console.error("#goal-pane REGRESSION: an empty goal leaves 'save goal' enabled while the tasks pane disables its save");
+      process.exit(1);
+    }
+    goalInput!.value = orig;
+    goalInput!.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 60));
+    if (saveGoalBtn()?.disabled) {
+      console.error("#goal-pane REGRESSION: 'save goal' stayed disabled after the draft was filled in");
+      process.exit(1);
+    }
   }
   console.log("deep render ok: the goal mirrors the tasks pane and auto-continue sits in the header (#goal-pane)");
 }
