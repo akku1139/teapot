@@ -2269,6 +2269,7 @@ html[data-bg-image="on"] .bgpreview img { background-color: var(--bg-darkest-sol
 .agent-item .agent-titlerow { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
 .agent-item .agent-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-item .agent-dir { font-family: ui-monospace, Menlo, monospace; font-size: var(--text-xs); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-item .pinmark { flex-shrink: 0; font-size: var(--text-xs); line-height: 1; color: var(--acc); }
 .agent-item .rowmenu-btn { margin-left: auto; background: transparent; border: none; color: var(--dim); cursor: pointer; padding: 0 4px; border-radius: var(--radius-sm); opacity: 0; flex-shrink: 0; }
 .agent-item:hover .rowmenu-btn, .agent-item.sel .rowmenu-btn, .agent-item:focus-within .rowmenu-btn { opacity: 1; }
 .agent-item .rowmenu-btn:hover { color: var(--fg); background: var(--bg-darkest); }

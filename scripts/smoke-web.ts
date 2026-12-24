@@ -3920,6 +3920,20 @@ console.log("deep render ok: feed rows present");
   if (order()[0] !== "beta") fail(`a pinned session must move to the top, got ${JSON.stringify(order())}`);
   if (!sameAs(rowFor("alpha"), alphaEl) || !sameAs(rowFor("beta"), betaEl))
     fail("a REORDER must move the existing row DOM nodes, not recreate them (isSameNode)");
+  {
+    const pinnedRow = rowFor("beta");
+    const pinMark = pinnedRow?.querySelector(".pinmark") as HTMLElement | null;
+    const trigger = pinnedRow?.querySelector(".rowmenu-btn") as HTMLElement | null;
+    if (!pinMark) fail("a pinned session shows no pin marker — the pinned state stays invisible");
+    if (!trigger || pinMark?.nextElementSibling !== trigger)
+      fail("the pin marker must sit directly to the left of the ⋯ button");
+    const markCs = w.getComputedStyle(pinMark as never);
+    if (markCs.flexShrink !== "0")
+      fail(`the pin marker computes flex-shrink ${JSON.stringify(markCs.flexShrink)} — it can squash when the title is long`);
+    const titleCs = w.getComputedStyle(pinnedRow?.querySelector(".agent-title") as never);
+    if (titleCs.textOverflow !== "ellipsis" || parseFloat(titleCs.minWidth || "0") !== 0)
+      fail("a pinned row's title must keep min-width 0 + ellipsis so the pin and ⋯ fit without overflowing");
+  }
   const menuBtn2 = (rowFor("beta") as HTMLElement)?.querySelector(".rowmenu-btn") as HTMLElement | null;
   menuBtn2?.click();
   await new Promise((r) => setTimeout(r, 60));
@@ -3930,6 +3944,7 @@ console.log("deep render ok: feed rows present");
   if (order()[0] !== "alpha") fail(`unpinning must restore latest-event order, got ${JSON.stringify(order())}`);
   if (!sameAs(rowFor("alpha"), alphaEl) || !sameAs(rowFor("beta"), betaEl))
     fail("unpinning must not recreate the row DOM nodes");
+  if (rowFor("beta")?.querySelector(".pinmark")) fail("unpinning must remove the pin marker from the row");
 
   pushLive("beta", "beta-s1", 900002, 20_000);
   await new Promise((r) => setTimeout(r, 80));

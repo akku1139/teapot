@@ -4198,6 +4198,9 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
                           <span class="mini-cron" title={agentTasks(id).map((t) => `${t.id}: ${t.schedule}`).join("\n")}>⏰</span>
                         </Show>
                         <Show when={a()?.goal?.status === "done"}><span class="goaldone" title="goal done">✓</span></Show>
+                        <Show when={pinned()}>
+                          <span class="pinmark" title="pinned to the top">📌</span>
+                        </Show>
                         <button
                           class="rowmenu-btn"
                           title="session actions"
