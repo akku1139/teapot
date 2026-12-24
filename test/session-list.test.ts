@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filterGhostAgents, sortSessionRows } from "../frontend/lib/session-list.ts";
+import { filterGhostAgents, sortSessionRows, subtreeLastEvent } from "../frontend/lib/session-list.ts";
 
 const agents = [
   { id: "old", workspace: "/w", parent: undefined },
@@ -52,4 +52,13 @@ test("ghost agents are hidden without orphaning a live child", () => {
     "the ghost parent stays so the live child keeps its parent row; a wholly-ghost subtree is hidden",
   );
   assert.deepEqual(filterGhostAgents(list, false).map((a) => a.id), list.map((a) => a.id));
+});
+
+test("subtreeLastEvent lifts a parent with its descendants' activity", () => {
+  const list = [{ id: "p" }, { id: "c", parent: "p" }, { id: "g", parent: "c" }, { id: "other" }];
+  const base: Record<string, number> = { p: 10, c: 50, g: 20, other: 999 };
+  const direct = (id: string) => base[id] ?? 0;
+  assert.equal(subtreeLastEvent(list, "p", direct), 50, "a child's newer event dates the parent row");
+  assert.equal(subtreeLastEvent(list, "c", direct), 50);
+  assert.equal(subtreeLastEvent(list, "other", direct), 999, "unrelated agents do not count");
 });

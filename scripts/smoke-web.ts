@@ -168,7 +168,8 @@ const WS_EVENTS: unknown[] = [];
  * actually means.
  */
 function appSocket(): MockWS | undefined {
-  return MockWS.instances.find((i) => i.url.includes("/api/ws"));
+  // after a reconnect there is more than one app socket in the list: the newest one is live
+  return MockWS.instances.filter((i) => i.url.includes("/api/ws")).at(-1);
 }
 
 class MockWS {
@@ -3529,6 +3530,7 @@ console.log("deep render ok: feed rows present");
     );
     process.exit(1);
   }
+  setGlobal("fetch", origFetch);
   console.log("deep render ok: in-progress todo survives a panel re-render (#30)");
 
   {
@@ -3595,49 +3597,23 @@ console.log("deep render ok: feed rows present");
 {
   const fail = (msg: string): never => { console.error(`#18 REGRESSION: ${msg}`); process.exit(1); };
   const rows = () => [...w.document.querySelectorAll(".agent-item")];
+  const rowFor = (name: string) => rows().find((el) => new RegExp(`\\b${name}\\b`).test(el.textContent ?? ""));
+  const order = () => rows().map((el) => el.textContent.match(/\b(alpha|beta)\b/)?.[1]).filter(Boolean);
+  const sameAs = (el: Element | undefined, before: Element) => {
+    if (!el) return false;
+    const node = el as unknown as { isSameNode?: (n: Element) => boolean };
+    return typeof node.isSameNode === "function" ? node.isSameNode(before) : el === before;
+  };
   if (w.document.querySelectorAll(".wsheader").length !== 0)
     fail("workspace headers must be gone - sessions are a flat list now");
-  const order = () =>
-    rows().map((el) => el.textContent.match(/\b(alpha|beta)\b/)?.[1]).filter(Boolean);
-  const list = order();
-  if (list.length !== 2) fail(`expected two session rows, got ${JSON.stringify(list)}`);
-  if (list[0] !== "alpha" || list[1] !== "beta")
-    fail(`sessions must sort by latest event (alpha's newest session beats beta): ${JSON.stringify(list)}`);
-  const alphaRow = rows().find((el) => /\balpha\b/.test(el.textContent ?? ""));
-  const dir = alphaRow?.querySelector(".agent-dir")?.textContent?.trim() ?? "";
+  if (rows().length !== 2) fail(`expected two session rows, got ${JSON.stringify(order())}`);
+  const dir = rowFor("alpha")?.querySelector(".agent-dir")?.textContent?.trim() ?? "";
   if (!dir) fail("a top-level session row must show its directory");
   if (!dir.includes(AGENT.workspace))
     fail(`the row's directory must be the workspace (${AGENT.workspace}), got ${JSON.stringify(dir)}`);
-  const betaRow = rows().find((el) => /\bbeta\b/.test(el.textContent ?? ""));
-  const menuBtn = betaRow?.querySelector(".rowmenu-btn") as HTMLElement | null;
-  if (!menuBtn) fail("a session row offers no hover menu button");
-  menuBtn?.click();
-  await new Promise((r) => setTimeout(r, 60));
-  const menu = betaRow?.querySelector(".rowmenu");
-  if (!menu) fail("clicking the row menu button opened no menu");
-  const texts = [...menu.querySelectorAll("button")].map((b) => (b.textContent ?? "").trim());
-  if (!texts.some((t) => /pin/i.test(t))) fail(`the row menu has no pin action: ${JSON.stringify(texts)}`);
-  if (!texts.some((t) => /archive/i.test(t))) fail(`the row menu has no archive action: ${JSON.stringify(texts)}`);
-  w.document.body.click();
-  await new Promise((r) => setTimeout(r, 60));
-  if (w.document.querySelector(".rowmenu")) fail("clicking outside must close the session row menu");
-  menuBtn?.click();
-  await new Promise((r) => setTimeout(r, 60));
-  const menu2 = betaRow?.querySelector(".rowmenu");
-  if (!menu2) fail("reopening the row menu after an outside click failed");
-  const pinBtn = [...(menu2?.querySelectorAll("button") ?? [])].find((b) => /pin/i.test(b.textContent ?? "")) as HTMLElement;
-  pinBtn.click();
-  await new Promise((r) => setTimeout(r, 80));
-  if (order()[0] !== "beta") fail(`a pinned session must move to the top, got ${JSON.stringify(order())}`);
-  const beta2 = rows().find((el) => /\bbeta\b/.test(el.textContent ?? ""));
-  const beta2Btn = beta2?.querySelector(".rowmenu-btn") as HTMLElement | null;
-  beta2Btn?.click();
-  await new Promise((r) => setTimeout(r, 60));
-  const unpin = [...(beta2?.querySelectorAll(".rowmenu button") ?? [])].find((b) => /unpin/i.test(b.textContent ?? "")) as HTMLElement | undefined;
-  if (!unpin) fail("the pinned row menu offers no unpin action");
-  unpin?.click();
-  await new Promise((r) => setTimeout(r, 80));
-  if (order()[0] !== "alpha") fail(`unpinning must restore latest-event order, got ${JSON.stringify(order())}`);
+
+  // live ordering: a pushed event for the session a row OPENS dates that agent row.
+  // (beta opens beta-s1, alpha opens alpha-s1 — its bound session, not alpha's newest owned one)
   const sockLive = appSocket();
   const pushLive = (agentId: string, session: string, seq: number, offsetMs: number) =>
     sockLive?.onmessage?.({
@@ -3655,13 +3631,83 @@ console.log("deep render ok: feed rows present");
         },
       }),
     });
-  pushLive("beta", "beta-s1", 900001, 5000);
+  pushLive("alpha", "alpha-s1", 900001, 10_000);
   await new Promise((r) => setTimeout(r, 80));
-  if (order()[0] !== "beta")
-    fail(`a new event must move its session to the top (live latest-event order), got ${JSON.stringify(order())}`);
-  pushLive("alpha", "alpha-s1", 900002, 9000);
+  if (order()[0] !== "alpha") fail(`a new event must move its session to the top (live), got ${JSON.stringify(order())}`);
+  const alphaEl = rowFor("alpha") as HTMLElement;
+  const betaEl = rowFor("beta") as HTMLElement;
+  if (!alphaEl || !betaEl) fail("both rows must exist before the identity checks");
+
+  // the row menu (on beta, the second row) -> pin lifts it, unpin restores, and the ROW DOM NODES survive
+  const menuBtn = betaEl.querySelector(".rowmenu-btn") as HTMLElement | null;
+  if (!menuBtn) fail("a session row offers no hover menu button");
+  menuBtn?.click();
+  await new Promise((r) => setTimeout(r, 60));
+  const menu = betaEl.querySelector(".rowmenu");
+  if (!menu) fail("clicking the row menu button opened no menu");
+  const texts = [...(menu?.querySelectorAll("button") ?? [])].map((b) => (b.textContent ?? "").trim());
+  if (!texts.some((t) => /pin/i.test(t))) fail(`the row menu has no pin action: ${JSON.stringify(texts)}`);
+  if (!texts.some((t) => /archive/i.test(t))) fail(`the row menu has no archive action: ${JSON.stringify(texts)}`);
+  w.document.body.click();
+  await new Promise((r) => setTimeout(r, 60));
+  if (w.document.querySelector(".rowmenu")) fail("clicking outside must close the session row menu");
+  menuBtn?.click();
+  await new Promise((r) => setTimeout(r, 60));
+  const menu2 = betaEl.querySelector(".rowmenu");
+  if (!menu2) fail("reopening the row menu after an outside click failed");
+  const pinBtn = [...(menu2?.querySelectorAll("button") ?? [])].find((b) => /pin/i.test(b.textContent ?? "")) as HTMLElement;
+  pinBtn.click();
   await new Promise((r) => setTimeout(r, 80));
-  if (order()[0] !== "alpha") fail(`the newest event must win as events arrive, got ${JSON.stringify(order())}`);
+  if (order()[0] !== "beta") fail(`a pinned session must move to the top, got ${JSON.stringify(order())}`);
+  if (!sameAs(rowFor("alpha"), alphaEl) || !sameAs(rowFor("beta"), betaEl))
+    fail("a REORDER must move the existing row DOM nodes, not recreate them (isSameNode)");
+  const menuBtn2 = (rowFor("beta") as HTMLElement)?.querySelector(".rowmenu-btn") as HTMLElement | null;
+  menuBtn2?.click();
+  await new Promise((r) => setTimeout(r, 60));
+  const unpin = [...((rowFor("beta") as HTMLElement)?.querySelectorAll(".rowmenu button") ?? [])].find((b) => /unpin/i.test(b.textContent ?? "")) as HTMLElement | undefined;
+  if (!unpin) fail("the pinned row menu offers no unpin action");
+  unpin?.click();
+  await new Promise((r) => setTimeout(r, 80));
+  if (order()[0] !== "alpha") fail(`unpinning must restore latest-event order, got ${JSON.stringify(order())}`);
+  if (!sameAs(rowFor("alpha"), alphaEl) || !sameAs(rowFor("beta"), betaEl))
+    fail("unpinning must not recreate the row DOM nodes");
+
+  pushLive("beta", "beta-s1", 900002, 20_000);
+  await new Promise((r) => setTimeout(r, 80));
+  if (order()[0] !== "beta") fail(`the newest event must win as events arrive, got ${JSON.stringify(order())}`);
+  if (!sameAs(rowFor("alpha"), alphaEl) || !sameAs(rowFor("beta"), betaEl))
+    fail("a live reorder must keep the existing row DOM nodes (isSameNode)");
+
+  // reconnect: the socket reopen re-reads the session index (mtime), so an agent that moved while
+  // we were offline takes its proper place (catchUpAfterReconnect only repairs the selected timeline)
+  pushLive("beta", "beta-s1", 900003, 30_000);
+  await new Promise((r) => setTimeout(r, 80));
+  if (order()[0] !== "beta") fail(`precondition for the reconnect check failed, got ${JSON.stringify(order())}`);
+  const origFetch = globalThis.fetch;
+  setGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const u = String(url).replace(/^https?:\/\/[^/]+/, "").split("?")[0]!;
+    if (u === "/api/sessions") {
+      const now = Date.now();
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          sessions: [
+            { id: "alpha-s1", agentId: "alpha", mtimeMs: now + 40_000, sizeBytes: 700 },
+            { id: "beta-s1", agentId: "beta", mtimeMs: now - 2_000, sizeBytes: 600 },
+          ],
+        }),
+      };
+    }
+    return origFetch(url, init);
+  });
+  const oldSock = appSocket();
+  oldSock?.onclose?.();
+  const reordered = await waitFor("the reconnect to re-read the session index", () => order()[0] === "alpha", 8_000);
+  setGlobal("fetch", origFetch);
+  if (!reordered) fail("a reconnect did not refresh the session index: the order stayed on stale mtimes");
+  if (!sameAs(rowFor("alpha"), alphaEl) || !sameAs(rowFor("beta"), betaEl))
+    fail("the reconnect reorder must keep the existing row DOM nodes");
 
   const brand = w.document.querySelector(".brand-link") as HTMLElement | null;
   if (!brand) fail("no teapot dashboard link at the top of the left panel");
@@ -4785,6 +4831,8 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
   pick("beta")?.click();
   await new Promise((r) => setTimeout(r, 250));
   pick("alpha")?.click();
+  if (!(await waitFor("the followed session's rows to render after switching back", () => w.document.querySelectorAll(".feed .msg").length > 0, 5_000)))
+    process.exit(1);
   for (let i = 0; i < 150; i++) {
     if (st.scrollHeight - st.scrollTop <= st.clientHeight + 2) break;
     await new Promise((r) => setTimeout(r, 20));

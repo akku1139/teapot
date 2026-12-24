@@ -71,3 +71,27 @@ export function filterGhostAgents<
   }
   return agents.filter((a) => keep.has(a.id));
 }
+
+/**
+ * The newest event time in an agent's subtree (itself + descendants).
+ * A sub-agent's activity dates the parent group, so the group rises with its child.
+ */
+export function subtreeLastEvent<T extends { id: string; parent?: string | undefined }>(
+  agents: readonly T[],
+  agentId: string,
+  direct: (id: string) => number,
+): number {
+  let max = direct(agentId);
+  const stack = [agentId];
+  const seen = new Set<string>([agentId]);
+  while (stack.length) {
+    const cur = stack.pop()!;
+    for (const a of agents) {
+      if (a.parent !== cur || seen.has(a.id)) continue;
+      seen.add(a.id);
+      max = Math.max(max, direct(a.id));
+      stack.push(a.id);
+    }
+  }
+  return max;
+}

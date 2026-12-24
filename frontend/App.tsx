@@ -39,7 +39,7 @@ import { bgJobTails, mergeBgJobs } from "./lib/bg-jobs-merge";
 import { inputForPty } from "./lib/term-input";
 import { arrivesRead } from "./lib/notif-read";
 import { connLiveNow, connTitleNow, refreshNetwork, setSocketUp, wakeNeedsBanner, watchNetwork } from "./lib/conn";
-import { filterGhostAgents, sortSessionRows } from "./lib/session-list";
+import { filterGhostAgents, sortSessionRows, subtreeLastEvent } from "./lib/session-list";
 import { dateIso, monthGrid, monthKey, tasksOnDay } from "./lib/schedule-calendar";
 import { effectiveProviderOf, mayResyncProvider, modelOnProviderSwitch, modelPlaceholderFor, type ProviderLike } from "./lib/model-selection";
 import { composerValueChanged, shouldWriteComposerValue } from "./lib/composer-ime";
@@ -1557,11 +1557,20 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
     }
   };
 
-  const lastEventOf = (agentId: string): number => {
-    let max = liveEventAt().get(agentId) ?? 0;
-    for (const sid of sessionsByAgent().get(agentId) ?? []) max = Math.max(max, sessionMtimes().get(sid) ?? 0);
-    return max;
-  };
+  const agentById = createMemo(() => new Map(agents().map((a) => [a.id, a])));
+
+  /**
+   * A sidebar row is an AGENT (the row shows the session that agent currently opens); pinning is per
+   * agent id. Its recency is the latest event of the session it OPENS — resolveTimelineSession is the
+   * same rule select() uses — raised to the newest event anywhere in its subtree so a sub-agent's
+   * activity lifts the parent group.
+   */
+  const sessionLastEventAt = (sid: string | null | undefined): number =>
+    sid ? Math.max(liveEventAt().get(sid) ?? 0, sessionMtimes().get(sid) ?? 0) : 0;
+  const rowSessionIdOf = (agentId: string): string | null =>
+    resolveTimelineSession(sessionsByAgent().get(agentId), agentById().get(agentId)?.session);
+  const directLastEventOf = (agentId: string): number => sessionLastEventAt(rowSessionIdOf(agentId));
+  const lastEventOf = (agentId: string): number => subtreeLastEvent(agents(), agentId, directLastEventOf);
 
   const sessionRows = createMemo(() =>
     sortSessionRows({
@@ -1571,6 +1580,10 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
       collapsedSubs: new Set(agents().filter((a) => subsCollapsed(a.id)).map((a) => a.id)),
     }),
   );
+  // <For> keys on item identity: feed it stable id STRINGS, not per-memo row wrappers, so a
+  // re-order moves the existing DOM nodes instead of disposing and recreating every row.
+  const sessionOrder = createMemo(() => sessionRows().map((r) => r.a.id));
+  const sessionDepth = createMemo(() => new Map(sessionRows().map((r) => [r.a.id, r.depth])));
 
   const togglePin = (id: string) => {
     const next = new Set(pinnedAgents());
@@ -2401,7 +2414,6 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
   }
 
   function connectWs() {
-    firstConnect = true;
     const proto = location.protocol === "https:" ? "wss://" : "ws://";
     const sock = new WebSocket(`${proto}${location.host}/api/ws${wsTokenQuery()}`);
     ws = sock;
@@ -2422,6 +2434,11 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
         return;
       }
       void catchUpAfterReconnect();
+      /**
+       * The selected timeline is not the only thing a reconnect must repair: the left panel's
+       * latest-event order sorts on session mtimes, which nothing refreshed while we were offline.
+       */
+      void refreshSessionIndex(true);
     };
     sock.onclose = () => {
       setSocketUp(false);
@@ -2459,13 +2476,14 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
        * event timestamp.
        */
       if (msg.kind === "event") {
-        const ts = Date.parse(String((msg.event as { ts?: string } | undefined)?.ts ?? ""));
-        const aid = typeof msg.agentId === "string" ? msg.agentId : "";
-        if (aid && Number.isFinite(ts)) {
+        const ev = msg.event as { ts?: string; session?: string } | undefined;
+        const ts = Date.parse(String(ev?.ts ?? ""));
+        const sid = typeof ev?.session === "string" ? ev.session : "";
+        if (sid && Number.isFinite(ts)) {
           setLiveEventAt((prev) => {
-            if ((prev.get(aid) ?? 0) >= ts) return prev;
+            if ((prev.get(sid) ?? 0) >= ts) return prev;
             const next = new Map(prev);
-            next.set(aid, ts);
+            next.set(sid, ts);
             return next;
           });
         }
@@ -4022,100 +4040,105 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
             <span class={"conn" + (connLiveNow() ? " ok" : "")} title={connTitleNow()} />
           </button>
           <div class="agent-list">
-            <For each={sessionRows()}>
-              {(row) => (
-                <div
-                  class={"agent-item" + (!atDashboard() && row.a.id === selected() ? " sel" : "") + (row.depth > 0 ? " sub-row" : "") + (row.pinned ? " pinned" : "")}
-                  style={row.depth > 0 ? `padding-left:${10 + row.depth * 14}px` : ""}
-                  onClick={() => {
-                    setMenuFor(null);
-                    select(row.a.id);
-                  }}
-                  title={
-                    row.a.parent
-                      ? (() => {
-                          const named = subAgentDisplayName(row.a.id, personas().map((p) => p.key));
-                          return named
-                            ? `sub-agent of @${row.a.parent} — "${named}"`
-                            : `sub-agent of @${row.a.parent}`;
-                        })()
-                      : `${agentLabelWithId({ id: row.a.id, sessionTitle: row.a.sessionTitle ?? sessionTitles().get(row.a.session ?? "") })} · ${row.a.workspace}`
-                  }
-                >
-                  <Show when={agents().some((x) => x.parent === row.a.id)} fallback={<span class="caret-spacer" />}>
-                    <span
-                      class="caret"
-                      title={subsCollapsed(row.a.id) ? "expand sub-agents" : "collapse sub-agents"}
-                      onClick={(e: MouseEvent) => {
-                        e.stopPropagation();
-                        toggleCollapse(row.a.id);
-                      }}
-                    >{subsCollapsed(row.a.id) ? "▸" : "▾"}</span>
-                  </Show>
-                  <div class="agent-main">
-                    <div class="agent-titlerow">
-                      <span class={`dot ${row.a.status}`} title={row.a.status} />
-                      <span class={"agent-title" + (row.a.workspaceMissing ? " ghost" : "")}>
-                        {agentLabel({ id: row.a.id, sessionTitle: row.a.sessionTitle ?? sessionTitles().get(row.a.session ?? "") })}
-                      </span>
-                      {row.a.workspaceMissing ? <span class="ghosttag" title="workspace missing">👻</span> : null}
-                      <Show when={subtreeUnread(row.a.id) > 0}>
-                        <span class="notifbadge" title={`${subtreeUnread(row.a.id)} unread notification(s)`}>
-                          🔔️{subtreeUnread(row.a.id)}
-                        </span>
-                      </Show>
-                      <Show when={subsCollapsed(row.a.id)}>
-                        {(() => {
-                          const kids = descendantsOf(agents(), row.a.id);
-                          const running = kids.filter((k) => agentIsLive(k)).length;
-                          return kids.length > 0 ? (
-                            <span
-                              class={"subcount" + (running > 0 ? " live" : "")}
-                              title={`${kids.length} sub-agent(s) (${running} active)`}
-                            >
-                              🧩 {kids.length}{running > 0 ? ` · ▶${running}` : ""}
-                            </span>
-                          ) : null;
-                        })()}
-                      </Show>
-                      <Show when={row.a.parent}><span class="subtag">🧩</span></Show>
-                      <Show when={agentTasks(row.a.id).length > 0}>
-                        <span class="mini-cron" title={agentTasks(row.a.id).map((t) => `${t.id}: ${t.schedule}`).join("\n")}>⏰</span>
-                      </Show>
-                      <Show when={row.a.goal.status === "done"}><span class="goaldone" title="goal done">✓</span></Show>
-                      <button
-                        class="rowmenu-btn"
-                        title="session actions"
+            <For each={sessionOrder()}>
+              {(id) => {
+                const a = () => agentById().get(id);
+                const depth = () => sessionDepth().get(id) ?? 0;
+                const pinned = () => pinnedAgents().has(id);
+                return (
+                  <div
+                    class={"agent-item" + (!atDashboard() && id === selected() ? " sel" : "") + (depth() > 0 ? " sub-row" : "") + (pinned() ? " pinned" : "")}
+                    style={depth() > 0 ? `padding-left:${10 + depth() * 14}px` : ""}
+                    onClick={() => {
+                      setMenuFor(null);
+                      select(id);
+                    }}
+                    title={
+                      a()?.parent
+                        ? (() => {
+                            const named = subAgentDisplayName(id, personas().map((p) => p.key));
+                            return named
+                              ? `sub-agent of @${a()!.parent} — "${named}"`
+                              : `sub-agent of @${a()!.parent}`;
+                          })()
+                        : `${agentLabelWithId({ id, sessionTitle: a()?.sessionTitle ?? sessionTitles().get(a()?.session ?? "") })} · ${a()?.workspace ?? ""}`
+                    }
+                  >
+                    <Show when={agents().some((x) => x.parent === id)} fallback={<span class="caret-spacer" />}>
+                      <span
+                        class="caret"
+                        title={subsCollapsed(id) ? "expand sub-agents" : "collapse sub-agents"}
                         onClick={(e: MouseEvent) => {
                           e.stopPropagation();
-                          setMenuFor(menuFor() === row.a.id ? null : row.a.id);
+                          toggleCollapse(id);
                         }}
-                      >⋯</button>
+                      >{subsCollapsed(id) ? "▸" : "▾"}</span>
+                    </Show>
+                    <div class="agent-main">
+                      <div class="agent-titlerow">
+                        <span class={`dot ${a()?.status ?? ""}`} title={a()?.status ?? ""} />
+                        <span class={"agent-title" + (a()?.workspaceMissing ? " ghost" : "")}>
+                          {agentLabel({ id, sessionTitle: a()?.sessionTitle ?? sessionTitles().get(a()?.session ?? "") })}
+                        </span>
+                        {a()?.workspaceMissing ? <span class="ghosttag" title="workspace missing">👻</span> : null}
+                        <Show when={subtreeUnread(id) > 0}>
+                          <span class="notifbadge" title={`${subtreeUnread(id)} unread notification(s)`}>
+                            🔔️{subtreeUnread(id)}
+                          </span>
+                        </Show>
+                        <Show when={subsCollapsed(id)}>
+                          {(() => {
+                            const kids = descendantsOf(agents(), id);
+                            const running = kids.filter((k) => agentIsLive(k)).length;
+                            return kids.length > 0 ? (
+                              <span
+                                class={"subcount" + (running > 0 ? " live" : "")}
+                                title={`${kids.length} sub-agent(s) (${running} active)`}
+                              >
+                                🧩 {kids.length}{running > 0 ? ` · ▶${running}` : ""}
+                              </span>
+                            ) : null;
+                          })()}
+                        </Show>
+                        <Show when={a()?.parent}><span class="subtag">🧩</span></Show>
+                        <Show when={agentTasks(id).length > 0}>
+                          <span class="mini-cron" title={agentTasks(id).map((t) => `${t.id}: ${t.schedule}`).join("\n")}>⏰</span>
+                        </Show>
+                        <Show when={a()?.goal?.status === "done"}><span class="goaldone" title="goal done">✓</span></Show>
+                        <button
+                          class="rowmenu-btn"
+                          title="session actions"
+                          onClick={(e: MouseEvent) => {
+                            e.stopPropagation();
+                            setMenuFor(menuFor() === id ? null : id);
+                          }}
+                        >⋯</button>
+                      </div>
+                      <Show when={!a()?.parent}>
+                        <div class="agent-dir" title={`${a()?.workspace ?? ""} - session ${a()?.session ?? ""}`}>{a()?.workspace ?? ""}</div>
+                      </Show>
                     </div>
-                    <Show when={!row.a.parent}>
-                      <div class="agent-dir" title={`${row.a.workspace} - session ${row.a.session}`}>{row.a.workspace}</div>
+                    <Show when={menuFor() === id}>
+                      <div class="rowmenu" onClick={(e: MouseEvent) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            togglePin(id);
+                            setMenuFor(null);
+                          }}
+                        >{pinned() ? "📌 unpin" : "📌 pin"}</button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuFor(null);
+                            void archiveAgent(id);
+                          }}
+                        >🗄 archive</button>
+                      </div>
                     </Show>
                   </div>
-                  <Show when={menuFor() === row.a.id}>
-                    <div class="rowmenu" onClick={(e: MouseEvent) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          togglePin(row.a.id);
-                          setMenuFor(null);
-                        }}
-                      >{row.pinned ? "📌 unpin" : "📌 pin"}</button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuFor(null);
-                          void archiveAgent(row.a.id);
-                        }}
-                      >🗄 archive</button>
-                    </div>
-                  </Show>
-                </div>
-              )}
+                );
+              }}
             </For>
           </div>
           <button
