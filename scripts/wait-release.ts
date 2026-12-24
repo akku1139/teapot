@@ -22,11 +22,30 @@ const gh = async (args: string[]): Promise<string> => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type RunState = { status: string; conclusion: string };
+type Job = { name: string; conclusion: string; steps?: Array<{ name: string; conclusion: string }> };
 
 const runState = async (id: string): Promise<RunState> => {
   const out = await gh(["run", "view", id, "--json", "status,conclusion"]);
   return JSON.parse(out) as RunState;
 };
+
+const jobsOf = async (id: string): Promise<Job[]> => {
+  try {
+    const out = await gh(["run", "view", id, "--json", "jobs"]);
+    return (JSON.parse(out) as { jobs: Job[] }).jobs ?? [];
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * A job cancelled with ZERO steps never started: the hosted runner was never acquired.
+ * MEASURED on v0.38.13: macOS failed with steps=0 after 15m and the annotation "The job was not
+ * acquired by Runner of type hosted" / "capacity constraints". That is an infrastructure queue,
+ * not a code failure, and treating it as FAILURE reported NOT RELEASED for a published release.
+ */
+const neverStarted = (jobs: Job[]): boolean =>
+  jobs.length > 0 && jobs.every((j) => j.conclusion === "cancelled" && (j.steps?.length ?? 0) === 0);
 
 const failingSteps = async (id: string): Promise<string> => {
   try {
@@ -44,13 +63,26 @@ const failingSteps = async (id: string): Promise<string> => {
   }
 };
 
-const latestRun = async (workflow: string): Promise<string> =>
-  gh(["run", "list", `--workflow=${workflow}`, "--limit", "1", "--json", "databaseId", "-q", ".[0].databaseId"]);
+/**
+ * Watch the TAG's commit, not "the latest run of that workflow".
+ * MEASURED on v0.38.12: a commit pushed while the release was being watched became the newest run
+ * for test/windows/macos, so this script watched the NEW commit's runs and never finished even
+ * though the tag's own publish and the npm tarball had both succeeded.
+ */
+const tagSha = versionArg
+  ? (await run("git", ["rev-list", "-n1", `v${versionArg}`]).then((r) => r.stdout.trim()).catch(() => ""))
+  : "";
+
+const latestRun = async (workflow: string, commit: string): Promise<string> => {
+  const a = ["run", "list", `--workflow=${workflow}`, "--limit", "1", "--json", "databaseId", "-q", ".[0].databaseId"];
+  if (commit) a.splice(2, 0, `--commit=${commit}`);
+  return gh(a);
+};
 
 const results: Array<{ workflow: string; outcome: string; detail?: string }> = [];
 
 for (const wf of WORKFLOWS) {
-  const id = await latestRun(wf);
+  const id = await latestRun(wf, tagSha);
   if (!id) {
     results.push({ workflow: wf, outcome: "no run found" });
     continue;
@@ -71,6 +103,8 @@ for (const wf of WORKFLOWS) {
   }
   if (state.conclusion === "success") results.push({ workflow: wf, outcome: "success" });
   else if (state.conclusion === "cancelled") results.push({ workflow: wf, outcome: "cancelled (superseded?)" });
+  else if (neverStarted(await jobsOf(id)))
+    results.push({ workflow: wf, outcome: "job never started (runner capacity) — not a code failure" });
   else results.push({ workflow: wf, outcome: `FAILURE (${state.conclusion})`, detail: await failingSteps(id) });
 }
 
@@ -116,11 +150,17 @@ if (args.has("--json")) {
    * printed correctly and then scrolled away by the npm line, which is the one that looked like the answer.
    */
   const verdict = results.filter((r) => r.outcome.startsWith("FAILURE"));
+  const npmResult = results.find((r) => r.workflow.startsWith("npm "));
+  const published = npmResult?.outcome === "published";
   if (verdict.length > 0) {
     console.log(`VERDICT: NOT RELEASED — ${verdict.map((v) => `${v.workflow}${v.detail ? ` (${v.detail})` : ""}`).join("; ")}`);
+  } else if (versionArg && !published) {
+    console.log(`VERDICT: NOT RELEASED — npm has not published ${versionArg} yet${npmResult ? ` (${npmResult.outcome})` : ""}`);
   } else {
     console.log(`VERDICT: ${versionArg} published`);
   }
 }
 
-process.exit(results.some((r) => r.outcome.startsWith("FAILURE")) ? 1 : 0);
+const failed = results.some((r) => r.outcome.startsWith("FAILURE"));
+const unpublished = !!versionArg && results.find((r) => r.workflow.startsWith("npm "))?.outcome !== "published";
+process.exit(failed || unpublished ? 1 : 0);
