@@ -2907,6 +2907,25 @@ console.log("deep render ok: feed rows present");
     }
     console.log("deep render ok: a tool with no explicit case still shows its output (#toolout)");
   }
+
+  {
+    // #326: the audit stop/error reasons must be VISIBLE rows, not log-only notes.
+    pushEvent({ id: "auditcap", seq: 92001, ts: new Date().toISOString(), session: "alpha-s1", branch: "br0", parent: null,
+      type: "system_note", data: { event: "audit-retry-cap", rejects: 3, detail: "the completion audit rejected the same goal repeatedly; stopping so the operator can decide (send a prompt or adjust the goal/contract to continue)" } });
+    pushEvent({ id: "auditunavail", seq: 92002, ts: new Date().toISOString(), session: "alpha-s1", branch: "br0", parent: null,
+      type: "system_note", data: { event: "audit-unavailable-cap", attempts: 3, detail: "the completion audit could not produce a verdict repeatedly" } });
+    pushEvent({ id: "auditfail", seq: 92003, ts: new Date().toISOString(), session: "alpha-s1", branch: "br0", parent: null,
+      type: "system_note", data: { event: "audit-failed", attempt: 2, detail: "LLM API error: Request timed out." } });
+    flushRefreshes();
+    const capShown = await waitFor("audit-retry-cap row", () => bodyText().includes("audit rejected 3"), 8000);
+    if (!capShown || !bodyText().includes("audit unavailable 3") || !bodyText().includes("audit unavailable (attempt 2)")) {
+      console.error(
+        "#326 REGRESSION: the audit stop/error notes stayed log-only — after 'audit: changes required' the agent can stop at the retry cap (or an auditor API error) with nothing on the timeline to say why",
+      );
+      process.exit(1);
+    }
+    console.log("deep render ok: audit cap/unavailable/API-error stop reasons are visible rows (#326)");
+  }
 }
 
 {

@@ -200,6 +200,9 @@ const RENDERED_NOTE_EVENTS = new Set([
   "background-exit",
   "context-compacted",
   "context-compaction-started",
+  "audit-retry-cap",
+  "audit-unavailable-cap",
+  "audit-failed",
 ]);
 
 const hashTok = location.hash.match(/[#&]token=([^&]+)/);

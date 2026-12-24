@@ -15,6 +15,7 @@ import { blobUrl } from "../lib/blob-url";
 import { highlightMessageCode } from "../lib/highlight-message";
 import { mcpToolLabel } from "../lib/mcp-tool-label";
 import { goalLine } from "../lib/goal-timeline";
+import { auditNote } from "../lib/audit-notes";
 import { toneOf } from "../lib/timeline-row";
 import { renderMarkdown } from "../md";
 import { renderMarkdownCached } from "../lib/markdown";
@@ -693,6 +694,8 @@ export function MessageRow(props: { e: Ev; prev?: Ev | undefined; next?: Ev | un
   // Most notes are log-only; these few earn a visible divider/embed row.
   if (e.type === "system_note") {
     const ev = String(e.data?.event ?? "");
+    const audit = auditNote(ev, (e.data ?? {}) as Record<string, unknown>);
+    if (audit) return <Note tone={audit.tone} label={audit.label} body={audit.body} />;
     if (ev === "runaway-detected") {
       /**
        * The same surface as a goal card, not a full-width bar.

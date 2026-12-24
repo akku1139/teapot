@@ -1704,6 +1704,11 @@ export class Agent {
   async setGoalVerify(verify: string): Promise<void> {
     await this.adoptLogBranch();
     this.goal = { ...this.goal, verify, updatedAt: new Date().toISOString() };
+    this.consecutiveAuditRejects = 0;
+    this.auditUnavailableStreak = 0;
+    this.lastRejectedAudit = null;
+    this.lastAuditOutcome = null;
+    this.auditAttempts = 0;
     await this.writeGoalFile();
     await this.log.append("goal", this.currentSession, this.currentBranch, {
       event: "verify-set",
@@ -1866,6 +1871,8 @@ export class Agent {
       this.lastProgressAt = Date.now();
       this.activityChars = 0;
       this.turnsSinceProgress = 0;
+      this.consecutiveAuditRejects = 0;
+      this.auditUnavailableStreak = 0;
     }
     /**
      * EVERY queued prompt gets an id, harness ones included.
@@ -2201,7 +2208,7 @@ export class Agent {
           await this.log.append("system_note", this.currentSession, this.currentBranch, {
             event: "audit-retry-cap",
             rejects: this.consecutiveAuditRejects,
-            detail: "the completion audit rejected the same goal repeatedly ? stopping to avoid an unbounded retry loop",
+            detail: "the completion audit rejected the same goal repeatedly; stopping so the operator can decide (send a prompt or adjust the goal/contract to continue)",
           });
           this.consecutiveAuditRejects = 0;
           /**
