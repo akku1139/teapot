@@ -31,6 +31,9 @@ test("changing the contract and an operator prompt both restart the audit attemp
       setBoth(2);
       a.enqueuePrompt("operator guidance", "user");
       assert.deepEqual(both(), [0, 0], "an operator prompt restarts the audit budget (auto retries stay capped)");
+      setBoth(2);
+      a.enqueuePrompt("[harness] sub-agent finished", "harness");
+      assert.deepEqual(both(), [2, 2], "a harness prompt must NOT reset the audit budget");
     } finally {
       await a.dispose();
     }
