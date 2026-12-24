@@ -502,7 +502,9 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
 }
 .agent-item .subtag { color: var(--dim); font-size: var(--text-xs); }
 .agent-item .goaldone { flex-shrink: 0; }
-.caret { width: 12px; flex-shrink: 0; cursor: pointer; color: var(--dim); font-size: var(--text-xs); text-align: center; user-select: none; }
+/* the row is a two-line flex column (title + dir) with align-items:flex-start; the caret has to stretch
+   and centre itself across the whole row or it sits at the top instead of the vertical middle */
+.caret { width: 12px; flex-shrink: 0; align-self: stretch; display: inline-flex; align-items: center; justify-content: center; line-height: 1; cursor: pointer; color: var(--dim); font-size: var(--text-xs); text-align: center; user-select: none; }
 .caret:hover { color: var(--fg); }
 .caret-spacer { width: 12px; flex-shrink: 0; }
 .agent-item:hover { background: var(--bg-mid); }

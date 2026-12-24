@@ -4065,6 +4065,15 @@ console.log("deep render ok: feed rows present");
     rows().find((el) => /\bgamma\b/.test(el.textContent ?? "") && !/gamma-sub/.test(el.textContent ?? ""));
   const caret = gammaRow()?.querySelector(".caret") as HTMLElement | null;
   if (!caret) fail("a session with sub-agents shows no caret");
+  {
+    const cs = w.getComputedStyle(caret as never);
+    if (cs.alignSelf !== "stretch" || !/flex/.test(cs.display) || cs.alignItems !== "center") {
+      fail(
+        `the sub-agent caret is not centred across the row (align-self=${JSON.stringify(cs.alignSelf)}, ` +
+          `display=${JSON.stringify(cs.display)}, align-items=${JSON.stringify(cs.alignItems)}) — it sits at the top`,
+      );
+    }
+  }
   caret?.click();
   await sleep(120);
   const sub = rows().find((el) => /gamma-sub/.test(el.textContent ?? ""));
