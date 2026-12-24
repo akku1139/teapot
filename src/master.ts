@@ -24,7 +24,23 @@ import os from "node:os";
 import { expandTilde } from "./home.ts";
 import { fileURLToPath } from "node:url";
 import { Agent, type SessionActivity } from "./agent/agent.ts";
-import { parseSchedule, matches, nextFireAt, type Schedule } from "./scheduler/cron.ts";
+import { matches, type Schedule } from "./scheduler/cron.ts";
+const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
+const record = (v: unknown): Record<string, unknown> =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+import {
+  ONE_SHOT_GRACE_MS,
+  appendTaskRun,
+  normalizeTaskConfig,
+  parseTaskSchedule,
+  slugTaskId,
+  toTaskView,
+  validateTaskConfig,
+  type TaskConfig,
+  type TaskRun,
+  type TaskView,
+} from "./scheduler/tasks.ts";
+
 import type { LlmConfig, ChatFn } from "./agent/llm.ts";
 import type { TeapotEvent } from "./log/events.ts";
 import { bus, type BusEvent } from "./bus.ts";
@@ -151,15 +167,6 @@ export interface AgentConfig {
   reasoningEffort?: string | undefined;
   session?: string;
 };
-
-export interface TaskConfig {
-  id: string;
-  agent: string;
-  schedule: string;
-  prompt: string;
-  forked?: boolean | undefined;
-  lastRunMin?: number;
-}
 
 export interface TeapotConfig {
   port: number;
@@ -390,9 +397,8 @@ export class Master {
   replacementPid: number | null = null;
   private tasks: {
     task: TaskConfig;
-    schedule: Schedule;
+    schedule: Schedule | null;
     lastRunMin: number;
-    lastRunAt?: number;
   }[] = [];
   private childWaiters = new Map<string, Set<(note: string) => void>>();
   private reportedRunning = new Set<string>();
@@ -624,12 +630,8 @@ export class Master {
      * did not. One owner, one rule — and it runs once, at the end, after `tasks` is updated too.
      */
     if (patch.tasks) {
-      this.config.tasks = patch.tasks;
-      this.tasks = patch.tasks.map((t) => ({
-        task: t,
-        schedule: parseSchedule(t.schedule),
-        lastRunMin: t.lastRunMin ?? -1,
-      }));
+      this.config.tasks = patch.tasks.map((t) => normalizeTaskConfig({ ...t }));
+      this.loadTasksFromConfig();
     }
     /**
      * A provider edit has to reach agents that are already running.
@@ -722,17 +724,7 @@ export class Master {
           this.unavailableAgents.set(ac.id, (err as Error).message);
         }
       }
-      for (const t of this.config.tasks ?? []) {
-        try {
-          this.tasks.push({
-            task: t,
-            schedule: parseSchedule(t.schedule),
-            lastRunMin: t.lastRunMin ?? -1,
-          });
-        } catch (err) {
-          console.error(`[teapot] skipping task "${t.id}": ${(err as Error).message}`);
-        }
-      }
+      this.loadTasksFromConfig();
     } finally {
       this.deferConfigWrites = false;
       if (this.configDirty) this.flushConfig();
@@ -870,6 +862,14 @@ export class Master {
         if (cur && cur.runSinceMs === activity.runSinceMs && cur.lastIdleAtMs === activity.lastIdleAtMs) return;
         (this.config.sessionActivity ??= {})[sessionId] = activity;
         this.saveConfig();
+      },
+      scheduleTools: {
+        list: (opts) => this.tasksView(opts?.includeDisabled !== false),
+        create: (input, callingAgentId) => this.createTask(input, callingAgentId),
+        update: (id, patch) => this.updateTask(id, patch),
+        remove: (id) => this.removeTask(id),
+        run: (id) => this.runTaskNow(id),
+        history: (id, limit) => this.taskHistory(id, limit),
       },
       llm,
       sessionDir,
@@ -1855,52 +1855,199 @@ if (active().length === 0) wake();
     };
   }
 
+  private loadTasksFromConfig(): void {
+    const configTasks: TaskConfig[] = [];
+    const entries: { task: TaskConfig; schedule: Schedule | null; lastRunMin: number }[] = [];
+    for (const raw of this.config.tasks ?? []) {
+      try {
+        const task = normalizeTaskConfig({ ...raw });
+        configTasks.push(task);
+        entries.push({ task, schedule: parseTaskSchedule(task), lastRunMin: task.lastRunMin ?? -1 });
+      } catch (err) {
+        console.error(`[teapot] skipping task "${raw?.id}": ${(err as Error).message}`);
+      }
+    }
+    this.config.tasks = configTasks;
+    this.tasks = entries;
+  }
+
+  private taskAgentIds(): Set<string> {
+    const ids = new Set<string>(this.agents.keys());
+    for (const a of this.config.agents) if (!a.archived && a.id) ids.add(a.id);
+    return ids;
+  }
+
+  private recordTaskRun(task: TaskConfig, run: TaskRun): void {
+    appendTaskRun(task, run);
+    task.lastRunAt = run.at;
+    task.lastStatus = run.status;
+  }
+
+  private persistTasksChange(): void {
+    this.saveConfig();
+    bus.emit("update", { kind: "tasks", tasks: this.tasksView() });
+  }
+
+  private async dispatchTask(
+    entry: { task: TaskConfig; schedule: Schedule | null; lastRunMin: number },
+    trigger: "schedule" | "manual",
+  ): Promise<{ ok: boolean; error?: string; task?: TaskView }> {
+    const task = entry.task;
+    const atIso = new Date().toISOString();
+    const agent = this.agents.get(task.agent);
+    if (!agent) {
+      const error = `unknown agent: ${task.agent}`;
+      this.recordTaskRun(task, { at: atIso, status: "error", detail: error });
+      this.persistTasksChange();
+      return { ok: false, error, task: toTaskView(task) };
+    }
+    try {
+      if (task.forked) await agent.fork();
+      // `enqueuePrompt` is synchronous (it returns the prompt id); the `await` waited for nothing
+      agent.enqueuePrompt(task.prompt, `scheduler:${task.id}`);
+      if (agent.status !== "running") agent.start(`${trigger}:${task.id}`);
+      console.log(`[teapot] scheduled task "${task.id}" (${trigger}) -> agent ${task.agent}`);
+      this.recordTaskRun(task, {
+        at: atIso,
+        status: "started",
+        ...(trigger === "manual" ? { detail: "run now" } : {}),
+      });
+      this.persistTasksChange();
+      return { ok: true, task: toTaskView(task) };
+    } catch (err) {
+      const error = (err as Error).message;
+      this.recordTaskRun(task, { at: atIso, status: "error", detail: error });
+      this.persistTasksChange();
+      return { ok: false, error, task: toTaskView(task) };
+    }
+  }
+
   private tick(): void {
     const now = new Date();
-    const minuteKey = Math.floor(now.getTime() / 60_000);
+    const nowMs = now.getTime();
+    const minuteKey = Math.floor(nowMs / 60_000);
     if (bus.listenerCount("update") > 0) bus.emit("update", { kind: "metrics", metrics: this.metrics() });
     for (const t of this.tasks) {
       try {
-        if (!matches(t.schedule, now)) continue;
+        const task = t.task;
+        if (task.enabled === false) continue;
+        if (task.at) {
+          const atMs = Date.parse(task.at);
+          if (!Number.isFinite(atMs) || atMs > nowMs) continue;
+          // one-shot is consumed whether it fires or is too late
+          task.enabled = false;
+          if (nowMs - atMs <= ONE_SHOT_GRACE_MS) {
+            void this.dispatchTask(t, "schedule");
+          } else {
+            this.recordTaskRun(task, {
+              at: new Date(nowMs).toISOString(),
+              status: "missed",
+              detail: "the scheduled time passed while the harness was stopped",
+            });
+            this.persistTasksChange();
+          }
+          continue;
+        }
+        if (!t.schedule || !matches(t.schedule, now)) continue;
         if (t.lastRunMin === minuteKey) continue;
         t.lastRunMin = minuteKey;
-        t.lastRunAt = Date.now();
-        t.task.lastRunMin = minuteKey;
-        this.saveConfig();
-        const agent = this.agents.get(t.task.agent);
-        if (!agent) continue;
-        console.log(`[teapot] scheduled task "${t.task.id}" -> agent ${t.task.agent}`);
-        bus.emit("update", { kind: "tasks", tasks: this.tasksView() });
-        void (async () => {
-          if (t.task.forked) await agent.fork();
-          // `enqueuePrompt` is synchronous (it returns the prompt id); the `await` waited for nothing
-          agent.enqueuePrompt(t.task.prompt, `scheduler:${t.task.id}`);
-          if (agent.status !== "running") agent.start(`scheduled:${t.task.id}`);
-        })();
+        task.lastRunMin = minuteKey;
+        void this.dispatchTask(t, "schedule");
       } catch (err) {
         console.error(`[teapot] scheduler error (${t.task.id}):`, (err as Error).message);
       }
     }
   }
 
-  tasksView(): {
-    id: string;
-    agent: string;
-    schedule: string;
-    forked: boolean;
-    prompt: string;
-    next: string | null;
-    last: string | null;
-  }[] {
-    return this.tasks.map((t) => ({
-      id: t.task.id,
-      agent: t.task.agent,
-      schedule: t.schedule.raw,
-      forked: !!t.task.forked,
-      prompt: t.task.prompt,
-      next: nextFireAt(t.schedule),
-      last: t.lastRunAt ? new Date(t.lastRunAt).toISOString() : null,
-    }));
+  tasksView(includeDisabled = true): TaskView[] {
+    const now = new Date();
+    return this.tasks
+      .filter((t) => includeDisabled || t.task.enabled !== false)
+      .map((t) => toTaskView(t.task, now));
+  }
+
+  createTask(input: unknown, defaultAgentId?: string): TaskView {
+    const raw = record(input);
+    const existingIds = new Set((this.config.tasks ?? []).map((t) => t.id));
+    const id = str(raw.id).trim() || slugTaskId(str(raw.name) || str(raw.prompt) || "task", existingIds);
+    const task = normalizeTaskConfig({
+      id,
+      name: str(raw.name),
+      agent: str(raw.agent).trim() || defaultAgentId || "",
+      prompt: str(raw.prompt),
+      forked: raw.forked === true,
+      enabled: raw.enabled !== false,
+      ...(str(raw.schedule).trim() ? { schedule: str(raw.schedule).trim() } : {}),
+      ...(str(raw.at).trim() ? { at: str(raw.at).trim() } : {}),
+    });
+    validateTaskConfig(task, { agentIds: this.taskAgentIds(), existingIds });
+    if (task.at && Date.parse(task.at) <= Date.now()) throw new Error("at must be in the future");
+    this.config.tasks = [...(this.config.tasks ?? []), task];
+    this.loadTasksFromConfig();
+    this.persistTasksChange();
+    return toTaskView(this.tasks.find((t) => t.task.id === id)!.task);
+  }
+
+  updateTask(id: string, patchInput: unknown): TaskView {
+    const patch = record(patchInput);
+    const entry = this.tasks.find((t) => t.task.id === id);
+    if (!entry) throw new Error(`task not found: ${id}`);
+    const cur = entry.task;
+    const next: TaskConfig = { ...cur };
+    const has = (key: string) => Object.prototype.hasOwnProperty.call(patch, key) && patch[key] !== undefined;
+    if (has("name")) next.name = str(patch.name).trim() || next.id;
+    if (has("agent")) next.agent = str(patch.agent).trim();
+    if (has("prompt")) next.prompt = str(patch.prompt);
+    if (has("forked")) next.forked = patch.forked === true;
+    if (has("enabled")) next.enabled = patch.enabled !== false;
+    if (has("schedule")) {
+      const v = patch.schedule == null ? "" : String(patch.schedule).trim();
+      if (v) {
+        next.schedule = v;
+        delete next.at;
+      } else delete next.schedule;
+      delete next.lastRunMin;
+    }
+    if (has("at")) {
+      const v = patch.at == null ? "" : String(patch.at).trim();
+      if (v) {
+        next.at = v;
+        delete next.schedule;
+      } else delete next.at;
+      delete next.lastRunMin;
+    }
+    validateTaskConfig(next, { agentIds: this.taskAgentIds(), existingIds: new Set([id]), isUpdate: true });
+    const settingAt = (has("at") || has("schedule")) && !!next.at;
+    const enablingOneShot = has("enabled") && next.enabled !== false && !!next.at;
+    if ((settingAt || enablingOneShot) && Date.parse(next.at!) <= Date.now())
+      throw new Error("at must be in the future");
+    this.config.tasks = (this.config.tasks ?? []).map((t) => (t.id === id ? normalizeTaskConfig(next) : t));
+    this.loadTasksFromConfig();
+    this.persistTasksChange();
+    return toTaskView(this.tasks.find((t) => t.task.id === id)!.task);
+  }
+
+  removeTask(id: string): boolean {
+    const before = this.config.tasks ?? [];
+    const after = before.filter((t) => t.id !== id);
+    if (after.length === before.length) return false;
+    this.config.tasks = after;
+    this.loadTasksFromConfig();
+    this.persistTasksChange();
+    return true;
+  }
+
+  async runTaskNow(id: string): Promise<{ ok: boolean; error?: string; task?: TaskView }> {
+    const entry = this.tasks.find((t) => t.task.id === id);
+    if (!entry) return { ok: false, error: `task not found: ${id}` };
+    return this.dispatchTask(entry, "manual");
+  }
+
+  taskHistory(id: string, limit = 10): TaskRun[] {
+    const entry = this.tasks.find((t) => t.task.id === id);
+    if (!entry) throw new Error(`task not found: ${id}`);
+    const n = Math.max(1, Math.min(50, Math.floor(Number(limit) || 10)));
+    return (entry.task.runs ?? []).slice(0, n);
   }
 
   metrics() {

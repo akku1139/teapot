@@ -5,6 +5,8 @@ import { storeImage, resolveImages } from "../log/image-store.ts";
 import { chat, chatStream, type ChatFn, type ChatMessage, type LlmConfig } from "./llm.ts";
 import { auditPrompt, parseAuditVerdict } from "./goal-audit.ts";
 import { createCatalog } from "./tool-catalog.ts";
+import { BUILTIN_NAMESPACES } from "../scheduler/schedule-tools.ts";
+import type { ScheduleToolBridge } from "../scheduler/tool-bridge.ts";
 import { resetToolCatalog, executeTool, toolSpecs, currentSkills, safeJoin, isContextOverflow, isRequestNodeLimit, hasRunningBgShellsFor, killBgShells, runningBgShellCount, listBgShells, clipLines, type SubAgentHooks, type ToolContext } from "./tools.ts";
 import { effortChoosable } from "./llm.ts";
 import { turnAnchor } from "./timing.ts";
@@ -171,6 +173,8 @@ export interface AgentOptions {
    */
   sessionActivityOf?: (sessionId: string) => SessionActivity | undefined;
   onSessionActivity?: (sessionId: string, activity: SessionActivity) => void;
+  /** scheduler CRUD exposed through the built-in `schedule` namespace (#327) */
+  scheduleTools?: ScheduleToolBridge;
   provider?: string;
   globalSkillsDir?: string;
   pluginSkillRoots?: { dir: string; source: string }[];
@@ -403,8 +407,8 @@ export class Agent {
     costUsd: 0 as number | undefined,
   };
 
-  private opts: Required<Omit<AgentOptions, "chatFn" | "supportedParameters" | "supportedEfforts" | "llmRetryWaitsMs" | "deferSessionReads" | "sessionTitleOf" | "sessionActivityOf" | "onSessionActivity" | "bgStartupMs">> &
-    Pick<AgentOptions, "supportedParameters" | "supportedEfforts" | "llmRetryWaitsMs" | "deferSessionReads" | "sessionTitleOf" | "sessionActivityOf" | "onSessionActivity" | "bgStartupMs"> & { chatFn?: ChatFn };
+  private opts: Required<Omit<AgentOptions, "chatFn" | "supportedParameters" | "supportedEfforts" | "llmRetryWaitsMs" | "deferSessionReads" | "sessionTitleOf" | "sessionActivityOf" | "onSessionActivity" | "scheduleTools" | "bgStartupMs">> &
+    Pick<AgentOptions, "supportedParameters" | "supportedEfforts" | "llmRetryWaitsMs" | "deferSessionReads" | "sessionTitleOf" | "sessionActivityOf" | "onSessionActivity" | "scheduleTools" | "bgStartupMs"> & { chatFn?: ChatFn };
   private messages: ChatMessage[] = [];
   get conversation(): readonly ChatMessage[] {
     return this.messages;
@@ -683,6 +687,7 @@ export class Agent {
        */
       onBackgroundOutput: () => this.emitSnapshotUpdate(),
       onFileRead: (p) => this.trackFileRead(p),
+      ...(this.opts.scheduleTools ? { scheduleTools: this.opts.scheduleTools } : {}),
     };
     this.mainSession = path.basename(opts.sessionDir);
     this.currentSession = this.mainSession;
@@ -4786,7 +4791,7 @@ function currentCatalog(builtInCount: number): ReturnType<typeof createCatalog> 
     status: st.status,
     tools: st.tools ?? [],
   }));
-  return createCatalog(servers, { builtInCount });
+  return createCatalog(servers, { builtInCount, namespaces: BUILTIN_NAMESPACES });
 }
 
 function mcpSpecs(): ReturnType<typeof toolSpecs> {

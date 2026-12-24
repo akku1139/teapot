@@ -33,6 +33,11 @@ test("a bare name is passed through, and nothing is invented (#tools)", () => {
   assert.equal(mcpToolLabel(undefined), null);
 });
 
+test("built-in namespace ids read as schedule/<tool>, without the builtin: prefix (#327)", () => {
+  assert.equal(mcpToolLabel('["builtin:schedule","create"]'), "schedule/create");
+  assert.equal(mcpToolLabel("builtin:schedule/list"), "schedule/list");
+});
+
 test("a run_tool row is credited to the MCP tool (#tools)", () => {
   const ev = {
     id: "e", seq: 1, ts: "t", session: "s", branch: "b", type: "tool_call", parent: null,

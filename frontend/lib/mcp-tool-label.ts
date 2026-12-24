@@ -25,7 +25,8 @@ export function mcpToolLabel(raw: unknown): string | null {
         }
       }
     })();
-    if (Array.isArray(pair) && pair.length >= 2) return `${String(pair[0])}/${String(pair[1])}`;
+    if (Array.isArray(pair) && pair.length >= 2)
+      return `${String(pair[0]).replace(/^builtin:/, "")}/${String(pair[1])}`;
   }
 
   /**
@@ -38,7 +39,7 @@ export function mcpToolLabel(raw: unknown): string | null {
   for (const sep of ["__", "/", "::", ","]) {
     const at = text.lastIndexOf(sep);
     if (at <= 0) continue;
-    return `${text.slice(0, at).replace(/^mcp__/, "")}/${text.slice(at + sep.length)}`;
+    return `${text.slice(0, at).replace(/^mcp__/, "").replace(/^builtin:/, "")}/${text.slice(at + sep.length)}`;
   }
   return text;
 }

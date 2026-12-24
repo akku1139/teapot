@@ -42,7 +42,7 @@ import { inputForPty } from "./lib/term-input";
 import { arrivesRead } from "./lib/notif-read";
 import { connLiveNow, connTitleNow, refreshNetwork, setSocketUp, wakeNeedsBanner, watchNetwork } from "./lib/conn";
 import { filterGhostAgents, sortSessionRows, type SessionClock } from "./lib/session-list";
-import { dateIso, monthGrid, monthKey, tasksOnDay } from "./lib/schedule-calendar";
+import { dateIso, isoToLocalInput, localInputToIso, monthGrid, monthKey, tasksOnDay } from "./lib/schedule-calendar";
 import { effectiveProviderOf, mayResyncProvider, modelOnProviderSwitch, modelPlaceholderFor, type ProviderLike } from "./lib/model-selection";
 import { composerValueChanged, shouldWriteComposerValue } from "./lib/composer-ime";
 import {
@@ -134,13 +134,19 @@ type Metrics = {
   loadavg1: number;
   uptimeSec: number;
 };
+type TaskRunInfo = { at: string; status: string; detail?: string };
 type TaskInfo = {
   id: string;
+  name?: string;
   agent?: string;
   prompt: string;
   schedule: string;
-  next?: string;
-  last?: string;
+  at?: string | null;
+  enabled?: boolean;
+  next?: string | null;
+  last?: string | null;
+  lastStatus?: string | null;
+  runs?: TaskRunInfo[];
   forked?: boolean;
 };
 interface FeConfig {
@@ -1701,6 +1707,141 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
   });
   const calTasks = createMemo(() => tasksOnDay(tasks(), calDay()));
 
+  type TaskDraft = {
+    id?: string;
+    name: string;
+    agent: string;
+    mode: "schedule" | "at";
+    schedule: string;
+    at: string;
+    prompt: string;
+    enabled: boolean;
+    forked: boolean;
+  };
+  const [taskDraft, setTaskDraft] = createSignal<TaskDraft | null>(null);
+  const [taskSaving, setTaskSaving] = createSignal(false);
+  const taskWhen = (iso?: string | null) => (iso ? new Date(iso).toLocaleString() : "—");
+  const taskSummary = (t: TaskInfo) => (t.at ? `one-shot ${taskWhen(t.at)}` : t.schedule || "?");
+
+  const openNewTask = () =>
+    setTaskDraft({
+      name: "",
+      agent: selected() ?? agents().find((a) => !a.workspaceMissing)?.id ?? agents()[0]?.id ?? "",
+      mode: "schedule",
+      schedule: "every 30m",
+      at: "",
+      prompt: "",
+      enabled: true,
+      forked: false,
+    });
+  const openEditTask = (t: TaskInfo) =>
+    setTaskDraft({
+      id: t.id,
+      name: t.name ?? t.id,
+      agent: t.agent ?? "",
+      mode: t.at ? "at" : "schedule",
+      schedule: t.schedule || "every 30m",
+      at: isoToLocalInput(t.at),
+      prompt: t.prompt,
+      enabled: t.enabled !== false,
+      forked: !!t.forked,
+    });
+  const saveTaskDraft = async () => {
+    const d = taskDraft();
+    if (!d || taskSaving()) return;
+    if (!d.agent) {
+      flashHint("pick a target agent");
+      return;
+    }
+    if (!d.prompt.trim()) {
+      flashHint("prompt is required");
+      return;
+    }
+    const body: Record<string, unknown> = {
+      name: d.name.trim() || undefined,
+      agent: d.agent,
+      prompt: d.prompt,
+      enabled: d.enabled,
+      forked: d.forked,
+    };
+    if (d.mode === "at") {
+      const iso = localInputToIso(d.at);
+      if (!iso) {
+        flashHint("pick a valid date and time for the one-shot task");
+        return;
+      }
+      body.at = iso;
+      body.schedule = null;
+    } else {
+      if (!d.schedule.trim()) {
+        flashHint("schedule is required (cron or every Nm)");
+        return;
+      }
+      body.schedule = d.schedule.trim();
+      body.at = null;
+    }
+    setTaskSaving(true);
+    try {
+      if (d.id) {
+        await api(`/api/tasks/${encodeURIComponent(d.id)}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      } else {
+        await api("/api/tasks", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      }
+      await loadTasks();
+      setTaskDraft(null);
+      flashHint("scheduled task saved");
+    } catch (ex) {
+      flashHint(`save task failed: ${(ex as Error).message}`);
+    } finally {
+      setTaskSaving(false);
+    }
+  };
+  const runTaskAction = async (t: TaskInfo) => {
+    try {
+      const r = (await api(`/api/tasks/${encodeURIComponent(t.id)}/run`, { method: "POST" })) as {
+        ok?: boolean;
+        error?: string;
+      };
+      await loadTasks();
+      flashHint(r.error ? `task run failed: ${r.error}` : `task "${t.name ?? t.id}" started`);
+    } catch (ex) {
+      flashHint(`task run failed: ${(ex as Error).message}`);
+    }
+  };
+  const toggleTaskAction = async (t: TaskInfo) => {
+    try {
+      await api(`/api/tasks/${encodeURIComponent(t.id)}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: t.enabled === false }),
+      });
+      await loadTasks();
+      flashHint(t.enabled === false ? "task resumed" : "task paused");
+    } catch (ex) {
+      flashHint(`task update failed: ${(ex as Error).message}`);
+    }
+  };
+  const deleteTaskAction = async (t: TaskInfo) => {
+    const label = t.name || t.id;
+    if (typeof confirm === "function" && !confirm(`delete scheduled task "${label}"?`)) return;
+    try {
+      await api(`/api/tasks/${encodeURIComponent(t.id)}`, { method: "DELETE" });
+      await loadTasks();
+      if (taskDraft()?.id === t.id) setTaskDraft(null);
+      flashHint(`deleted task "${label}"`);
+    } catch (ex) {
+      flashHint(`delete failed: ${(ex as Error).message}`);
+    }
+  };
+
   const schedulePage = () => (
     <div class="schedulepage">
       <div class="schedcal schedulecard">
@@ -1710,7 +1851,6 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
           <button type="button" class="iconbtn" title="previous month" onClick={() => shiftCal(-1)}>‹</button>
           <button type="button" class="iconbtn" title="next month" onClick={() => shiftCal(1)}>›</button>
           <button type="button" class="iconbtn schedcal-today" title="jump to today" onClick={jumpToday}>today</button>
-          <button type="button" class="iconbtn" title="manage scheduled tasks" onClick={() => openSettings("tasks")}>⚙️</button>
         </div>
         <div class="schedcal-week">
           <For each={["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]}>{(d) => <span>{d}</span>}</For>
@@ -1737,12 +1877,192 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
             <For each={calTasks()}>
               {(t) => (
                 <div class="schedcal-task" title={t.prompt} onClick={() => t.agent && select(t.agent)}>
-                  <b>{t.id}</b> <span class="muted">@{t.agent}</span> <span class="muted">{t.schedule}</span>
+                  <b>{t.name || t.id}</b> <span class="muted">@{t.agent}</span> <span class="muted">{taskSummary(t)}</span>
+                  <Show when={t.enabled === false}><span class="badge idle">paused</span></Show>
                 </div>
               )}
             </For>
           </Show>
         </div>
+      </div>
+
+      <div class="schedulecard taskmgr">
+        <div class="taskmgr-head">
+          <b>tasks</b>
+          <span class="muted">
+            {tasks().filter((t) => t.enabled !== false).length} active / {tasks().length} total
+          </span>
+          <button type="button" class="primarybtn" onClick={openNewTask}>＋ new task</button>
+        </div>
+        <div class="muted taskmgr-hint">
+          Scheduled tasks run in their target agent's session and can also be managed by agents through the built-in
+          <span class="mono"> schedule </span> namespace (skill: <span class="mono">scheduled-tasks</span>).
+        </div>
+        <Show when={taskDraft()}>
+          {(d) => (
+            <div class="taskedit">
+              <div class="taskedit-grid">
+                <label>
+                  name
+                  <input
+                    placeholder="shown in the task list"
+                    value={d().name}
+                    onInput={(e) =>
+                      setTaskDraft((cur) => (cur ? { ...cur, name: e.currentTarget.value } : cur))
+                    }
+                  />
+                </label>
+                <label>
+                  agent
+                  <select
+                    value={d().agent}
+                    onChange={(e) =>
+                      setTaskDraft((cur) => (cur ? { ...cur, agent: e.currentTarget.value } : cur))
+                    }
+                  >
+                    <For each={agents()}>{(a) => <option value={a.id}>{a.id}</option>}</For>
+                  </select>
+                </label>
+              </div>
+              <div class="taskedit-row">
+                <label>
+                  kind
+                  <select
+                    value={d().mode}
+                    onChange={(e) =>
+                      setTaskDraft((cur) =>
+                        cur ? { ...cur, mode: e.currentTarget.value === "at" ? "at" : "schedule" } : cur,
+                      )
+                    }
+                  >
+                    <option value="schedule">recurring (cron / every)</option>
+                    <option value="at">one-shot</option>
+                  </select>
+                </label>
+                <Show
+                  when={d().mode === "schedule"}
+                  fallback={
+                    <label>
+                      run at (local time)
+                      <input
+                        type="datetime-local"
+                        value={d().at}
+                        onInput={(e) =>
+                          setTaskDraft((cur) => (cur ? { ...cur, at: e.currentTarget.value } : cur))
+                        }
+                      />
+                    </label>
+                  }
+                >
+                  <label>
+                    schedule
+                    <input
+                      placeholder="every 30m / 0 9 * * 1-5"
+                      value={d().schedule}
+                      onInput={(e) =>
+                        setTaskDraft((cur) => (cur ? { ...cur, schedule: e.currentTarget.value } : cur))
+                      }
+                    />
+                  </label>
+                </Show>
+              </div>
+              <label>
+                prompt (self-contained — it runs at fire time)
+                <textarea
+                  rows={3}
+                  placeholder="what the agent should do, and when to notify"
+                  value={d().prompt}
+                  onInput={(e) =>
+                    setTaskDraft((cur) => (cur ? { ...cur, prompt: e.currentTarget.value } : cur))
+                  }
+                />
+              </label>
+              <div class="taskedit-foot">
+                <label class="taskcheck">
+                  <input
+                    type="checkbox"
+                    checked={d().enabled}
+                    onChange={(e) =>
+                      setTaskDraft((cur) => (cur ? { ...cur, enabled: e.currentTarget.checked } : cur))
+                    }
+                  />
+                  enabled
+                </label>
+                <label class="taskcheck" title="fork the agent's branch before sending the prompt">
+                  <input
+                    type="checkbox"
+                    checked={d().forked}
+                    onChange={(e) =>
+                      setTaskDraft((cur) => (cur ? { ...cur, forked: e.currentTarget.checked } : cur))
+                    }
+                  />
+                  fork branch
+                </label>
+                <button type="button" class="iconbtn" title="cancel" onClick={() => setTaskDraft(null)}>✕</button>
+                <button type="button" class="okbtn" disabled={taskSaving()} onClick={() => void saveTaskDraft()}>
+                  ✓ save task
+                </button>
+              </div>
+            </div>
+          )}
+        </Show>
+        <Show
+          when={tasks().length > 0}
+          fallback={
+            <div class="muted taskmgr-empty">
+              no scheduled tasks yet — create one here, or ask an agent to schedule one through the
+              <span class="mono"> schedule </span> namespace.
+            </div>
+          }
+        >
+          <div class="tasklist">
+            <For each={tasks()}>
+              {(t) => (
+                <div class={"taskrow" + (t.enabled === false ? " paused" : "")}>
+                  <div class="taskrow-main" title={t.prompt} onClick={() => t.agent && select(t.agent)}>
+                    <div class="taskrow-title">
+                      <b>{t.name || t.id}</b>
+                      <span class={"badge " + (t.enabled === false ? "idle" : "running")}>
+                        {t.enabled === false ? "paused" : "active"}
+                      </span>
+                      <span class="muted mono">{t.id}</span>
+                      <Show when={t.forked}><span class="muted">fork</span></Show>
+                    </div>
+                    <div class="taskrow-meta">
+                      @{t.agent} · {taskSummary(t)} · next {taskWhen(t.next)}
+                      {t.last ? ` · last ${taskWhen(t.last)} (${t.lastStatus ?? "?"})` : ""}
+                    </div>
+                  </div>
+                  <div class="taskrow-actions">
+                    <button type="button" class="taskbtn" title="run this task now" onClick={(e) => { e.stopPropagation(); void runTaskAction(t); }}>▶ run</button>
+                    <button
+                      type="button"
+                      class="taskbtn"
+                      title={t.enabled === false ? "resume task" : "pause task"}
+                      onClick={(e) => { e.stopPropagation(); void toggleTaskAction(t); }}
+                    >{t.enabled === false ? "▶ resume" : "⏸ pause"}</button>
+                    <button type="button" class="taskbtn" title="edit task" onClick={(e) => { e.stopPropagation(); openEditTask(t); }}>✎ edit</button>
+                    <button type="button" class="taskbtn danger" title="delete task" onClick={(e) => { e.stopPropagation(); void deleteTaskAction(t); }}>🗑 delete</button>
+                  </div>
+                  <Show when={(t.runs?.length ?? 0) > 0}>
+                    <details class="taskruns">
+                      <summary>history ({t.runs!.length})</summary>
+                      <For each={t.runs!.slice(0, 8)}>
+                        {(r) => (
+                          <div class="taskrun">
+                            <span class="muted">{taskWhen(r.at)}</span>
+                            <span class={"taskrun-status " + r.status}>{r.status}</span>
+                            <span class="muted">{r.detail ?? ""}</span>
+                          </div>
+                        )}
+                      </For>
+                    </details>
+                  </Show>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
       </div>
     </div>
   );
@@ -5542,6 +5862,11 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
         cfg={cfg()}
         initialSection={cfgSection()}
         metrics={metrics()}
+        onOpenSchedule={() => {
+          setShowCfg(false);
+          setCfgSection(undefined);
+          openSchedule();
+        }}
         onClose={() => { setShowCfg(false); setCfgSection(undefined); }}
         announcedOAuth={announcedOAuth}
         skills={agentSkills()}

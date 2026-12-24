@@ -44,7 +44,7 @@ export function monthGrid(
 }
 
 /** Tasks whose next or last run lands on the given ISO day. */
-export function tasksOnDay<T extends { next?: string | undefined; last?: string | undefined }>(
+export function tasksOnDay<T extends { next?: string | null | undefined; last?: string | null | undefined }>(
   tasks: readonly T[],
   iso: string,
 ): T[] {
@@ -58,4 +58,21 @@ export function tasksOnDay<T extends { next?: string | undefined; last?: string 
     if (hit) out.push(t);
   }
   return out;
+}
+
+/** `<input type=datetime-local>` value (local wall time, no seconds) for an ISO timestamp. */
+export function isoToLocalInput(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Parse a datetime-local value into an ISO UTC timestamp; null for empty/invalid. */
+export function localInputToIso(value?: string | null): string | null {
+  const s = String(value ?? "").trim();
+  if (!s) return null;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }

@@ -722,7 +722,11 @@ const MAX_WS_CLIENTS = 64;
     if (!parsed.success) return c.json({ error: formatZodError(parsed.error) }, 400);
     const patch = parsed.data;
     try {
-      for (const t of patch.tasks ?? []) parseSchedule(t.schedule);
+      for (const t of patch.tasks ?? []) {
+        if (t.schedule) parseSchedule(t.schedule);
+        if (t.at && !Number.isFinite(Date.parse(t.at)))
+          return c.json({ error: `task "${t.id}": at must be an ISO date/time` }, 400);
+      }
       const prev = master.config.providers ?? {};
       const providers: Record<string, ProviderConfig> = {};
       for (const [name, p] of Object.entries(patch.providers ?? {})) {
@@ -1399,6 +1403,46 @@ const MAX_WS_CLIENTS = 64;
   });
 
   app.get("/api/tasks", (c) => c.json({ tasks: master.tasksView() }));
+  app.post("/api/tasks", async (c) => {
+    const body = await c.req.json<Record<string, unknown>>().catch(() => null);
+    if (!body) return c.json({ error: "invalid JSON" }, 400);
+    try {
+      return c.json({ ok: true, task: master.createTask(body) });
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+  });
+  app.patch("/api/tasks/:id", async (c) => {
+    const id = c.req.param("id");
+    const body = await c.req.json<Record<string, unknown>>().catch(() => null);
+    if (!body) return c.json({ error: "invalid JSON" }, 400);
+    try {
+      return c.json({ ok: true, task: master.updateTask(id, body) });
+    } catch (err) {
+      const msg = (err as Error).message;
+      return c.json({ error: msg }, /not found/i.test(msg) ? 404 : 400);
+    }
+  });
+  app.delete("/api/tasks/:id", (c) => {
+    const id = c.req.param("id");
+    if (!master.removeTask(id)) return c.json({ error: `task not found: ${id}` }, 404);
+    return c.json({ ok: true });
+  });
+  app.post("/api/tasks/:id/run", async (c) => {
+    const id = c.req.param("id");
+    const r = await master.runTaskNow(id);
+    if (!r.ok && /not found/i.test(r.error ?? "")) return c.json({ error: r.error }, 404);
+    return c.json(r.ok ? { ok: true, task: r.task } : { ok: false, error: r.error, task: r.task }, r.ok ? 200 : 400);
+  });
+  app.get("/api/tasks/:id/history", (c) => {
+    const id = c.req.param("id");
+    try {
+      const limit = Number(c.req.query("limit") ?? 10) || 10;
+      return c.json({ id, runs: master.taskHistory(id, limit) });
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 404);
+    }
+  });
 
   app.get("/api/events", (c) => {
     c.header("content-type", "text/event-stream");

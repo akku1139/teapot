@@ -23,13 +23,26 @@ export const AgentEntrySchema = z.object({
   parent: z.string().optional(),
 });
 
+export const TaskRunSchema = z.object({
+  at: z.string(),
+  status: z.enum(["started", "error", "missed"]),
+  detail: z.string().optional(),
+});
+
 export const TaskSchema = z.object({
   id: z.string().min(1, "task id required").max(64),
+  name: z.string().max(120).optional(),
   agent: z.string().min(1, "task agent required"),
-  schedule: z.string().min(3, "schedule required (cron or 'every Nm')"),
+  schedule: z.string().min(3, "schedule required (cron or 'every Nm')").optional(),
+  at: z.string().optional(),
   prompt: z.string().min(1, "prompt required"),
   forked: z.boolean().optional(),
-});
+  enabled: z.boolean().optional(),
+  lastRunMin: z.number().int().optional(),
+  lastRunAt: z.string().optional(),
+  lastStatus: z.string().optional(),
+  runs: z.array(TaskRunSchema).max(50).optional(),
+}).refine((v) => Boolean(v.schedule || v.at), { message: "schedule required (cron/'every Nm') or a one-shot at" });
 
 export const ConfigPatchSchema = z.object({
   providers: z.record(z.string().min(1, "provider name required"), ProviderSchema).optional(),

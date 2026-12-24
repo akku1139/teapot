@@ -329,7 +329,19 @@ type McpSrv = {
   enabled?: boolean; args?: string[]; env?: Record<string, string>; headers?: Record<string, string>;
   [k: string]: unknown;
 };
-type TaskRow = { id?: string; agent?: string; prompt?: string; schedule?: string; next?: string; last?: string; forked?: boolean; [k: string]: unknown };
+type TaskRow = {
+  id?: string;
+  name?: string;
+  agent?: string;
+  prompt?: string;
+  schedule?: string;
+  at?: string;
+  enabled?: boolean;
+  next?: string;
+  last?: string;
+  forked?: boolean;
+  [k: string]: unknown;
+};
 type McpState = { name?: string; authorized?: boolean; required?: boolean; lastError?: string; status?: string; tools?: unknown[]; [k: string]: unknown };
 type McpOAuthStatus = OAuthStateLike & { error?: string; lastError?: string; flow?: { phase: string; url?: string; message?: string } };
 interface CfgShape {
@@ -363,6 +375,7 @@ export type InfoMetrics = {
 export function ConfigModal(props: {
   cfg: CfgShape;
   onClose: () => void;
+  onOpenSchedule?: () => void;
   initialSection?: string | undefined;
   onSaved: () => void;
   announcedOAuth: Set<string>;
@@ -427,7 +440,6 @@ export function ConfigModal(props: {
   const [shortContext, setShortContext] = createSignal(Boolean(props.cfg.shortContext));
   const [apiPassword, setApiPassword] = createSignal("");
   const [apiPasswordDirty, setApiPasswordDirty] = createSignal(false);
-  const [tasks, setTasks] = createSignal<TaskRow[]>((props.cfg.tasks ?? []).map((t) => ({ ...t })));
   const [mcpServers, setMcpServers] = createSignal<McpSrv[]>(
     (props.cfg.mcpServers ?? []).map((m) => ({ ...m })),
   );
@@ -660,8 +672,6 @@ export function ConfigModal(props: {
     { key: "info", icon: "ℹ️", label: "info", hint: "version and runtime metrics" },
   ];
 
-  const agentIds = () => (props.cfg.agents ?? []).map((a) => a.id);
-
   const customThemes = () => props.theme.themes();
   const fixedTheme = () => props.theme.activeId();
   const storedAppearance = {
@@ -729,13 +739,6 @@ export function ConfigModal(props: {
     setSaveState("saving");
     const providers = saveProviders();
     if (!providers) return setSaveState("idle");
-    const cleanTasks = tasks()
-      .filter((t) => t.id?.trim() || t.prompt?.trim())
-      .map((t, i) => ({ id: t.id?.trim() || `task-${i + 1}`, agent: t.agent, schedule: t.schedule, prompt: t.prompt, ...(t.forked ? { forked: true } : {}) }));
-    for (const t of cleanTasks) {
-      if (!t.agent) return failSave(`task "${t.id}": agent is required`);
-      if (!t.schedule?.trim()) return failSave(`task "${t.id}": schedule is required`);
-    }
     const cleanMcp: McpSrv[] = [];
     const seenMcp = new Set<string>();
     for (const m of mcpServers()) {
@@ -783,7 +786,6 @@ export function ConfigModal(props: {
           maxSpawnDepth: Math.max(0, maxDepth()),
           shortContext: shortContext(),
           ...(apiPasswordDirty() ? { password: apiPassword() } : {}),
-          tasks: cleanTasks,
           mcpServers: cleanMcp,
         }),
       });
@@ -1491,25 +1493,34 @@ export function ConfigModal(props: {
 
         <fieldset class={{ hide: section() !== "tasks" }}>
           <legend>scheduled tasks</legend>
-          <Show when={tasks().length > 0}>
-            <For keyed={false} each={tasks()}>
-              {(t, i) => (
-                <div class="cfgcol">
-                  <div class="cfgrow">
-                    <input placeholder="id" value={t().id} onInput={(e) => setTasks(tasks().map((x, j) => (j === i ? { ...x, id: e.currentTarget.value } : x)))} />
-                    <input placeholder="agent id" value={t().agent} onInput={(e) => setTasks(tasks().map((x, j) => (j === i ? { ...x, agent: e.currentTarget.value } : x)))} />
-                    <input placeholder="every 30m / cron" value={t().schedule} onInput={(e) => setTasks(tasks().map((x, j) => (j === i ? { ...x, schedule: e.currentTarget.value } : x)))} />
-                    <label style="display:flex;gap:3px;align-items:center;white-space:nowrap;color:var(--dim);font-size:11px">
-                      <input type="checkbox" checked={!!t().forked} onChange={(e) => setTasks(tasks().map((x, j) => (j === i ? { ...x, forked: e.currentTarget.checked } : x)))} />fork
-                    </label>
-                    <button type="button" class="iconbtn danger" onClick={() => setTasks(tasks().filter((_, j) => j !== i))}>✕</button>
-                  </div>
-                  <textarea rows={2} placeholder="prompt to send" value={t().prompt} onInput={(e) => setTasks(tasks().map((x, j) => (j === i ? { ...x, prompt: e.currentTarget.value } : x)))} />
-                </div>
-              )}
-            </For>
+          <div class="muted" style="font-size:12.5px">
+            Scheduled tasks are managed on the 🗓 schedule page: create, pause/resume, run now, edit, see run history
+            and delete. Agents can also manage them through the built-in <span class="mono">schedule</span> namespace
+            (skill: <span class="mono">scheduled-tasks</span>).
+          </div>
+          <Show when={props.onOpenSchedule}>
+            <button
+              type="button"
+              onClick={() => {
+                revertAppearance();
+                props.onOpenSchedule?.();
+              }}
+            >open schedule page</button>
           </Show>
-          <button type="button" onClick={() => setTasks([...tasks(), { id: "", agent: agentIds()[0] ?? "", schedule: "every 30m", prompt: "" }])}>+ add task</button>
+          <Show when={(props.cfg.tasks ?? []).length > 0}>
+            <div class="taskcfglist">
+              <For each={props.cfg.tasks ?? []}>
+                {(t) => (
+                  <div class="cfgrow">
+                    <b>{t.name || t.id}</b>
+                    <span class="muted">
+                      @{t.agent} · {t.at ? `one-shot ${t.at}` : t.schedule} · {t.enabled === false ? "paused" : "active"}
+                    </span>
+                  </div>
+                )}
+              </For>
+            </div>
+          </Show>
         </fieldset>
 
         <fieldset class={{ hide: section() !== "archive" }}>

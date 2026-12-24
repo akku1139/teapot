@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dateIso, monthGrid, monthKey, tasksOnDay } from "../frontend/lib/schedule-calendar.ts";
+import { dateIso, isoToLocalInput, localInputToIso, monthGrid, monthKey, tasksOnDay } from "../frontend/lib/schedule-calendar.ts";
 
 test("monthGrid lays out a Monday-first month with marks and today", () => {
   // 2026-01-01 is a Thursday -> 3 leading blanks (Mon, Tue, Wed)
@@ -34,4 +34,15 @@ test("tasksOnDay picks tasks whose next or last run lands on the day", () => {
   ];
   assert.deepEqual(tasksOnDay(tasks, "2026-01-05").map((t) => t.id), ["a", "b"]);
   assert.deepEqual(tasksOnDay(tasks, "2026-01-07").map((t) => t.id), []);
+});
+
+test("isoToLocalInput / localInputToIso round-trip local wall time and reject junk", () => {
+  const local = new Date(2026, 0, 5, 9, 30);
+  const iso = local.toISOString();
+  assert.equal(isoToLocalInput(iso), "2026-01-05T09:30");
+  assert.equal(localInputToIso("2026-01-05T09:30"), iso);
+  assert.equal(isoToLocalInput(""), "");
+  assert.equal(isoToLocalInput("not a date"), "");
+  assert.equal(localInputToIso(""), null);
+  assert.equal(localInputToIso("nonsense"), null);
 });

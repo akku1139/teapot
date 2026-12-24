@@ -16,6 +16,8 @@ import { killTree, describeKill } from "./kill.ts";
 import { editorConfigFor } from "./editorconfig.ts";
 import { mcp, MCP_PREFIX, flattenToolName } from "./mcp-registry.ts";
 import { createCatalog, SEARCH_TOOL, RUN_TOOL, type Catalog } from "./tool-catalog.ts";
+import { BUILTIN_NAMESPACES, SCHEDULE_NAMESPACE_ID, runScheduleTool } from "../scheduler/schedule-tools.ts";
+import type { ScheduleToolBridge } from "../scheduler/tool-bridge.ts";
 
 /**
  * What the sub-agent tools call back into the harness with.
@@ -72,6 +74,8 @@ export interface ToolContext {
    * ライブ更新も進まない". The refresh is the SENDER's job because only the writer knows it wrote.
    */
   onBackgroundOutput?: (id: string) => void;
+  /** scheduler CRUD for the built-in `schedule` namespace (Master implements it) */
+  scheduleTools?: ScheduleToolBridge;
 }
 
 export interface ToolResult {
@@ -2885,7 +2889,7 @@ function catalogFor(ctx: ToolContext): Catalog {
         tools: st.tools ?? [],
       })),
       // the built-ins are already in the request, so the catalog must know how much room is left
-    { builtInCount: TOOLS.length },
+    { builtInCount: TOOLS.length, namespaces: BUILTIN_NAMESPACES },
   );
   catalogs.set(ctx, { version, catalog: c });
   return c;
@@ -2925,7 +2929,7 @@ export async function executeTool(name: string, rawArgs: string, ctx: ToolContex
       return {
         ok: true,
         result: JSON.stringify({
-          error: `Unknown or ambiguous MCP server "${server}".`,
+          error: `Unknown or ambiguous tool namespace/server "${server}".`,
           availableServers: result.servers ?? [],
           note: "Use one of the listed server names exactly, or omit `server` to search all servers.",
         }, null, 1),
@@ -3019,6 +3023,16 @@ export async function executeTool(name: string, rawArgs: string, ctx: ToolContex
     const callArgs = args.arguments && typeof args.arguments === "object" && !Array.isArray(args.arguments)
       ? (args.arguments as Record<string, unknown>)
       : {};
+    if (entry.builtin) {
+      if (entry.serverId === SCHEDULE_NAMESPACE_ID) {
+        const r = await runScheduleTool(entry.name, callArgs, ctx.scheduleTools, {
+          ...(ctx.agentId ? { agentId: ctx.agentId } : {}),
+          ...(ctx.readOnly ? { readOnly: true } : {}),
+        });
+        return { ok: r.ok, result: r.result };
+      }
+      return { ok: false, result: `built-in namespace tool is not wired: ${entry.server}/${entry.name}` };
+    }
     const r = await mcp.call(flattenToolName(entry.serverId, entry.name), callArgs);
     if (!r) return { ok: false, result: `unknown tool: ${entry.name}` };
     // an MCP server may answer with an image; carry the first one the same way `read_file` does (#203)

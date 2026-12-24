@@ -4176,6 +4176,160 @@ console.log("deep render ok: feed rows present");
   const todayCell = w.document.querySelector(".schedulepage .calcell.today") as HTMLElement | null;
   if (!todayCell?.classList.contains("sel")) fail("jump to today must select today's cell");
   console.log("deep render ok: the schedule calendar is a page, selects a day and shifts months (#18)");
+
+  {
+    // the schedule page is a full task manager: list, pause/resume, run now, edit, delete, create (#327)
+    let serverTask: Record<string, unknown> = {
+      id: "daily-report",
+      name: "Daily report",
+      agent: "alpha",
+      schedule: "every 30m",
+      at: null,
+      enabled: true,
+      forked: false,
+      prompt: "check the queue and report",
+      next: new Date(Date.now() + 1_800_000).toISOString(),
+      last: new Date(Date.now() - 3_600_000).toISOString(),
+      lastStatus: "started",
+      runs: [{ at: new Date(Date.now() - 3_600_000).toISOString(), status: "started", detail: "run now" }],
+    };
+    let deleted: string | null = null;
+    const reqLog: { method: string; path: string; body?: Record<string, unknown> }[] = [];
+    const okJson = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+    const prevFetch = globalThis.fetch;
+    setGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const raw = String(url).replace(/^https?:\/\/[^/]+/, "");
+      const pathName = raw.split("?")[0]!;
+      const method = (init?.method ?? "GET").toUpperCase();
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
+      if (pathName === "/api/tasks" && method === "GET") {
+        return okJson({ tasks: deleted === (serverTask.id as string) ? [] : [serverTask] });
+      }
+      if (pathName === "/api/tasks" && method === "POST" && body) {
+        reqLog.push({ method, path: pathName, body });
+        serverTask = {
+          ...serverTask,
+          ...body,
+          id: "new-task",
+          name: body.name ?? "New Task",
+          enabled: body.enabled !== false,
+          next: new Date(Date.now() + 3_600_000).toISOString(),
+          runs: [],
+        };
+        deleted = null;
+        return okJson({ ok: true, task: serverTask });
+      }
+      if (pathName === `/api/tasks/${serverTask.id as string}` && method === "PATCH" && body) {
+        reqLog.push({ method, path: pathName, body });
+        serverTask = { ...serverTask, ...body };
+        return okJson({ ok: true, task: serverTask });
+      }
+      if (pathName === `/api/tasks/${serverTask.id as string}` && method === "DELETE") {
+        reqLog.push({ method, path: pathName });
+        deleted = serverTask.id as string;
+        return okJson({ ok: true });
+      }
+      if (pathName === `/api/tasks/${serverTask.id as string}/run` && method === "POST") {
+        reqLog.push({ method, path: pathName });
+        serverTask = {
+          ...serverTask,
+          lastStatus: "started",
+          runs: [{ at: new Date().toISOString(), status: "started", detail: "run now" }, ...((serverTask.runs as unknown[]) ?? [])],
+        };
+        return okJson({ ok: true, task: serverTask });
+      }
+      return prevFetch(url, init);
+    });
+
+    appSocket()?.onmessage?.({ data: JSON.stringify({ kind: "tasks", tasks: [serverTask] }) });
+    if (!(await waitFor("the task manager row", () => !!w.document.querySelector(".taskrow"), 4_000)))
+      fail("the schedule page shows no task manager row for a scheduled task");
+    const row = () => w.document.querySelector(".taskrow") as HTMLElement | null;
+    const rowText = row()?.textContent ?? "";
+    if (!rowText.includes("Daily report") || !rowText.includes("@alpha") || !rowText.includes("every 30m"))
+      fail(`the task row must show name, agent and schedule (got ${JSON.stringify(rowText)})`);
+    if (!rowText.includes("active")) fail("an enabled task must read active");
+    if (!row()?.querySelector(".taskruns summary")) fail("a task with runs must show its history");
+    const actBtn = (title: string) =>
+      [...(row()?.querySelectorAll(".taskbtn") ?? [])].find((b) => (b.getAttribute("title") ?? "").includes(title)) as
+        | HTMLElement
+        | undefined;
+    if (!actBtn("run this task now") || !actBtn("pause task") || !actBtn("edit task") || !actBtn("delete task"))
+      fail("a task row must offer run now / pause / edit / delete");
+
+    // pause -> PATCH enabled:false, row flips to paused and the button becomes resume
+    actBtn("pause task")?.click();
+    if (!(await waitFor("the pause PATCH", () => reqLog.some((r) => r.method === "PATCH" && r.body?.enabled === false), 4_000)))
+      fail("clicking pause must PATCH enabled:false");
+    if (!(await waitFor("the paused row", () => /paused/.test(row()?.textContent ?? ""), 4_000)))
+      fail("a paused task row must read paused");
+    if (!actBtn("resume task")) fail("a paused task must offer resume");
+    actBtn("resume task")?.click();
+    await waitFor("the resume PATCH", () => reqLog.filter((r) => r.method === "PATCH" && r.body?.enabled === true).length > 0, 4_000);
+    await waitFor("the resumed row", () => /active/.test(row()?.textContent ?? ""), 4_000);
+
+    // run now -> POST /run
+    actBtn("run this task now")?.click();
+    if (!(await waitFor("the run-now POST", () => reqLog.some((r) => r.method === "POST" && /\/run$/.test(r.path)), 4_000)))
+      fail("clicking run must POST /api/tasks/:id/run");
+
+    // edit opens a prefilled form; saving PATCHes the new prompt
+    actBtn("edit task")?.click();
+    if (!(await waitFor("the task editor", () => !!w.document.querySelector(".taskedit"), 4_000)))
+      fail("clicking edit must open the task editor");
+    const nameInput = w.document.querySelector('.taskedit input[placeholder="shown in the task list"]') as HTMLInputElement | null;
+    const promptBox = w.document.querySelector(".taskedit textarea") as HTMLTextAreaElement | null;
+    if (!nameInput || !promptBox) fail("the task editor is missing name/prompt fields");
+    if (nameInput!.value !== "Daily report" || !promptBox!.value.includes("check the queue"))
+      fail("the editor must be prefilled from the task");
+    promptBox!.value = "updated prompt";
+    promptBox!.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 40));
+    (w.document.querySelector(".taskedit .okbtn") as HTMLElement | null)?.click();
+    if (!(await waitFor("the edit PATCH", () => reqLog.some((r) => r.method === "PATCH" && r.body?.prompt === "updated prompt"), 4_000)))
+      fail(`saving the editor must PATCH the prompt (requests: ${JSON.stringify(reqLog.slice(-4))}, editor=${!!w.document.querySelector(".taskedit")})`);
+    await waitFor("the editor to close", () => !w.document.querySelector(".taskedit"), 4_000);
+
+    // delete -> confirm + DELETE, task disappears
+    const prevConfirm = w.confirm;
+    (w as unknown as { confirm: (_: string) => boolean }).confirm = () => true;
+    actBtn("delete task")?.click();
+    if (!(await waitFor("the DELETE", () => reqLog.some((r) => r.method === "DELETE"), 4_000)))
+      fail("clicking delete must DELETE the task");
+    (w as unknown as { confirm: unknown }).confirm = prevConfirm;
+    if (!(await waitFor("the empty task list", () => !w.document.querySelector(".taskrow"), 4_000)))
+      fail("a deleted task must leave the list");
+
+    // create -> editor -> POST with every field
+    const newBtn = [...w.document.querySelectorAll(".taskmgr-head button")].find((b) => /new task/.test(b.textContent ?? "")) as
+      | HTMLElement
+      | undefined;
+    if (!newBtn) fail("the task manager has no + new task button");
+    newBtn?.click();
+    await waitFor("the new-task editor", () => !!w.document.querySelector(".taskedit"), 4_000);
+    const ni = w.document.querySelector('.taskedit input[placeholder="shown in the task list"]') as HTMLInputElement;
+    const agentSel = w.document.querySelector(".taskedit-grid select") as HTMLSelectElement;
+    const schedIn = w.document.querySelector('.taskedit input[placeholder^="every 30m"]') as HTMLInputElement;
+    const pbox = w.document.querySelector(".taskedit textarea") as HTMLTextAreaElement;
+    ni.value = "New Task";
+    ni.dispatchEvent(new w.Event("input", { bubbles: true }));
+    agentSel.value = "beta";
+    agentSel.dispatchEvent(new w.Event("change", { bubbles: true }));
+    schedIn.value = "every 1h";
+    schedIn.dispatchEvent(new w.Event("input", { bubbles: true }));
+    pbox.value = "payload test";
+    pbox.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 40));
+    (w.document.querySelector(".taskedit .okbtn") as HTMLElement | null)?.click();
+    if (!(await waitFor("the create POST", () => reqLog.some((r) => r.method === "POST" && r.path === "/api/tasks"), 4_000)))
+      fail("saving a new task must POST /api/tasks");
+    const createdBody = reqLog.find((r) => r.method === "POST" && r.path === "/api/tasks")!.body!;
+    if (createdBody.name !== "New Task" || createdBody.agent !== "beta" || createdBody.schedule !== "every 1h" || createdBody.prompt !== "payload test")
+      fail(`the POST body is wrong: ${JSON.stringify(createdBody)}`);
+    await waitFor("the new task row", () => /New Task/.test(w.document.querySelector(".taskrow")?.textContent ?? ""), 4_000);
+    setGlobal("fetch", prevFetch);
+  }
+
   const back = [...w.document.querySelectorAll(".agent-item")].find((el) =>
     /\balpha\b/.test(el.textContent ?? "")) as HTMLElement | undefined;
   back?.click();
