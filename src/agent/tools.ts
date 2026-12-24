@@ -1205,7 +1205,7 @@ async function deriveUpdate(
   p: string,
   displayPath: string,
   chunks: UpdateChunk[],
-): Promise<{ content: string; note: string } | string> {
+): Promise<{ content: string; note: string; original: string } | string> {
   let raw: string;
   try {
     raw = await fs.readFile(p, "utf8");
@@ -1253,7 +1253,85 @@ async function deriveUpdate(
   const out = originalLines.slice();
   for (const [startIdx, oldLen, seg] of replacements) out.splice(startIdx, oldLen, ...seg);
   if (out.at(-1) !== "") out.push("");
-  return { content: out.join("\n"), note: hadCrlf ? " (CRLF→LF)" : "" };
+  return { content: out.join("\n"), note: hadCrlf ? " (CRLF→LF)" : "", original: raw };
+}
+
+type PatchWrite = {
+  abs: string;
+  display: string;
+  content: string;
+  /** original text the hunks were derived from; null when the file is being added (or a move's destination) */
+  expected: string | null;
+  /** path whose mode the written file keeps (a move keeps the source's mode) */
+  modeFrom?: string;
+};
+type PatchDelete = { abs: string; display: string };
+type FileBackup = { abs: string; bytes: Buffer | null; mode: number | null; error: string | null };
+
+async function readBackup(p: string): Promise<FileBackup> {
+  try {
+    const st = await fs.stat(p);
+    if (st.isDirectory()) return { abs: p, bytes: null, mode: st.mode & 0o777, error: "is a directory" };
+    const bytes = await fs.readFile(p);
+    return { abs: p, bytes, mode: st.mode & 0o777, error: null };
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code ?? "";
+    if (code === "ENOENT") return { abs: p, bytes: null, mode: null, error: null };
+    return { abs: p, bytes: null, mode: null, error: code || String((e as Error).message) };
+  }
+}
+
+/** write bytes through a temp file + rename so a crash cannot leave a half-written file */
+async function writeBytesAtomic(p: string, bytes: Buffer, mode: number | null): Promise<void> {
+  await fs.mkdir(path.dirname(p), { recursive: true });
+  const tmp = `${p}.teapot-restore-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.tmp`;
+  try {
+    if (mode === null) await fs.writeFile(tmp, bytes);
+    else await fs.writeFile(tmp, bytes, { mode });
+    await fs.rename(tmp, p);
+    if (mode !== null) await fs.chmod(p, mode).catch(() => {});
+  } catch (e) {
+    await fs.rm(tmp, { force: true }).catch(() => {});
+    throw e;
+  }
+}
+
+/**
+ * Undo what a commit already did, in reverse order, and report what could NOT be undone.
+ * Every restore is attempted even after one fails, and a failure is recorded rather than
+ * swallowed: a caller must never claim "nothing was written" for a partial restore.
+ */
+export async function rollbackPatchOps(
+  undo: Array<{ path: string; run: () => Promise<void> }>,
+): Promise<{ restored: string[]; failed: { path: string; error: string }[] }> {
+  const restored: string[] = [];
+  const failed: { path: string; error: string }[] = [];
+  for (const u of [...undo].reverse()) {
+    try {
+      await u.run();
+      restored.push(u.path);
+    } catch (e) {
+      failed.push({ path: u.path, error: (e as Error).message ?? String(e) });
+    }
+  }
+  return { restored, failed };
+}
+
+export function formatIncompleteRollback(input: {
+  restored: string[];
+  failed: { path: string; error: string }[];
+  cause: string;
+}): string {
+  return [
+    `patch commit failed and the rollback was INCOMPLETE — the workspace may be inconsistent: ${input.cause}`,
+    ...(input.restored.length ? [`  restored: ${input.restored.join(", ")}`] : []),
+    ...input.failed.map((f) => `  FAILED to restore: ${f.path} (${f.error})`),
+    "re-read the affected files before continuing",
+  ].join("\n");
+}
+
+async function removeCreatedDirs(created: string[]): Promise<void> {
+  for (const d of [...created].reverse()) await fs.rmdir(d).catch(() => {});
 }
 
 async function applyPatch(patch: string, ctx: ToolContext): Promise<ToolResult> {
@@ -1285,18 +1363,20 @@ async function applyPatch(patch: string, ctx: ToolContext): Promise<ToolResult> 
     return { ok: false, result: (e as Error).message };
   }
 
-  const writes: { abs: string; content: string }[] = [];
-  const deletes: string[] = [];
+  const writes: PatchWrite[] = [];
+  const deletes: PatchDelete[] = [];
   const summary: string[] = [];
   try {
     for (const { op, abs, absMove } of resolved) {
       if (op.kind === "add") {
         if (existsSync(abs)) return { ok: false, result: `Add File: ${op.path} already exists` };
-        writes.push({ abs, content: op.contents });
+        writes.push({ abs, display: op.path, content: op.contents, expected: null });
         summary.push(`A ${op.path} (+${op.contents.split("\n").length - 1})`);
       } else if (op.kind === "delete") {
         if (!existsSync(abs)) return { ok: false, result: `Delete File: ${op.path} not found` };
-        deletes.push(abs);
+        const st = await fs.stat(abs).catch(() => null);
+        if (st?.isDirectory()) return { ok: false, result: `Delete File: ${op.path} is a directory` };
+        deletes.push({ abs, display: op.path });
         summary.push(`D ${op.path}`);
       } else {
         const r = await deriveUpdate(abs, op.path, op.chunks);
@@ -1304,28 +1384,94 @@ async function applyPatch(patch: string, ctx: ToolContext): Promise<ToolResult> 
         const dest = absMove ?? abs;
         if (absMove && existsSync(absMove))
           return { ok: false, result: `Move to: destination already exists (${op.movePath})` };
-        writes.push({ abs: dest, content: r.content });
-        if (absMove) deletes.push(abs);
-        summary.push(`${absMove ? "R" : "U"} ${op.path}${absMove ? ` → ${op.movePath}` : ""} (${op.chunks.length} hunk${op.chunks.length > 1 ? "s" : ""})${r.note}`);
+        writes.push({
+          abs: dest,
+          display: op.movePath ?? op.path,
+          content: r.content,
+          expected: absMove ? null : r.original,
+          ...(absMove ? { modeFrom: abs } : {}),
+        });
+        if (absMove) deletes.push({ abs, display: op.path });
+        summary.push(
+          `${absMove ? "R" : "U"} ${op.path}${absMove ? ` → ${op.movePath}` : ""} (${op.chunks.length} hunk${op.chunks.length > 1 ? "s" : ""})${r.note}`,
+        );
       }
     }
   } catch (e) {
     return { ok: false, result: `patch validation failed: ${(e as Error).message}` };
   }
 
-  const backups = new Map<string, string | null>();
-  const temps: string[] = [];
+  /**
+   * Snapshot everything BEFORE touching the disk, and re-check what the hunks were derived from:
+   * another process may have rewritten the target between the hunks being validated and this
+   * point. Backups are bytes (a delete can be binary) plus the mode bits the write must preserve.
+   */
+  const writeBackups: FileBackup[] = [];
+  const deleteBackups: FileBackup[] = [];
+  const modeByPath = new Map<string, number>();
   try {
     for (const w of writes) {
-      if (!backups.has(w.abs)) backups.set(w.abs, await fs.readFile(w.abs, "utf8").catch(() => null));
-      await fs.mkdir(path.dirname(w.abs), { recursive: true });
-      const tmp = `${w.abs}.teapot-patch-${process.pid}-${temps.length}.tmp`;
-      temps.push(tmp);
-      await fs.writeFile(tmp, w.content, "utf8");
-      await fs.rename(tmp, w.abs);
+      const b = await readBackup(w.abs);
+      if (b.error) return { ok: false, result: `cannot read ${w.display} before patching, not applied: ${b.error}` };
+      if (w.expected !== null) {
+        if (b.bytes === null)
+          return { ok: false, result: `file disappeared while the patch was being prepared, not applied: ${w.display}` };
+        if (b.bytes.toString("utf8") !== w.expected)
+          return {
+            ok: false,
+            result:
+              `file changed while the patch was being prepared, not applied: ${w.display}\n` +
+              "re-read the file and regenerate the patch",
+          };
+      } else if (b.bytes !== null) {
+        return { ok: false, result: `Add File: ${w.display} appeared while the patch was being prepared, not applied` };
+      }
+      writeBackups.push(b);
+      if (b.mode !== null) modeByPath.set(w.abs, b.mode);
+    }
+    for (const d of deletes) {
+      const b = await readBackup(d.abs);
+      if (b.error || b.bytes === null)
+        return {
+          ok: false,
+          result: `cannot back up ${d.display} before deleting, not applied: ${b.error ?? "file disappeared"}`,
+        };
+      deleteBackups.push(b);
+      if (b.mode !== null) modeByPath.set(d.abs, b.mode);
     }
   } catch (e) {
-    await rollbackWrites(backups, temps);
+    return { ok: false, result: `patch snapshot failed, not applied: ${(e as Error).message}` };
+  }
+
+  const createdDirs: string[] = [];
+  const temps: string[] = [];
+  const modes: (number | null)[] = [];
+  const ensureDir = async (dir: string): Promise<void> => {
+    const missing: string[] = [];
+    let cur = dir;
+    while (!existsSync(cur)) {
+      missing.push(cur);
+      const up = path.dirname(cur);
+      if (up === cur) break;
+      cur = up;
+    }
+    await fs.mkdir(dir, { recursive: true });
+    for (const d of missing.reverse()) createdDirs.push(d);
+  };
+
+  try {
+    for (const [i, w] of writes.entries()) {
+      await ensureDir(path.dirname(w.abs));
+      const tmp = `${w.abs}.teapot-patch-${process.pid}-${i}.tmp`;
+      temps[i] = tmp;
+      const mode = writeBackups[i]?.mode ?? (w.modeFrom ? (modeByPath.get(w.modeFrom) ?? null) : null);
+      modes[i] = mode;
+      if (mode === null) await fs.writeFile(tmp, w.content, "utf8");
+      else await fs.writeFile(tmp, w.content, { encoding: "utf8", mode });
+    }
+  } catch (e) {
+    for (const t of temps) if (t) await fs.rm(t, { force: true }).catch(() => {});
+    await removeCreatedDirs(createdDirs);
     return {
       ok: false,
       result:
@@ -1334,35 +1480,49 @@ async function applyPatch(patch: string, ctx: ToolContext): Promise<ToolResult> 
     };
   }
 
-  const removed: string[] = [];
+  const undo: Array<{ path: string; run: () => Promise<void> }> = [];
+  let cause: unknown = null;
   try {
-    for (const d of deletes) {
-      await fs.rm(d);
-      removed.push(d);
+    for (const [i, w] of writes.entries()) {
+      const backup = writeBackups[i]!;
+      const tmp = temps[i]!;
+      await fs.rename(tmp, w.abs);
+      temps[i] = "";
+      const mode = modes[i] ?? null;
+      if (mode !== null) await fs.chmod(w.abs, mode).catch(() => {});
+      undo.push({
+        path: w.abs,
+        run: async () => {
+          if (backup.bytes === null) await fs.rm(w.abs, { force: true });
+          else await writeBytesAtomic(w.abs, backup.bytes, backup.mode);
+        },
+      });
+    }
+    for (const [i, d] of deletes.entries()) {
+      const backup = deleteBackups[i]!;
+      await fs.rm(d.abs);
+      undo.push({ path: d.abs, run: async () => writeBytesAtomic(d.abs, backup.bytes!, backup.mode) });
     }
   } catch (e) {
-    for (const d of removed) {
-      const orig = await fs.readFile(d, "utf8").catch(() => null);
-      if (orig !== null) await fs.writeFile(d, orig, "utf8").catch(() => {});
+    cause = e;
+  }
+
+  if (cause) {
+    const { restored, failed } = await rollbackPatchOps(undo);
+    for (const t of temps) if (t) await fs.rm(t, { force: true }).catch(() => {});
+    await removeCreatedDirs(createdDirs);
+    const causeMsg = (cause as Error).message ?? String(cause);
+    if (failed.length === 0) {
+      return {
+        ok: false,
+        result:
+          `patch commit failed and was rolled back (no files changed): ${causeMsg}\n` +
+          "re-read the files and regenerate the patch",
+      };
     }
-    await rollbackWrites(backups, temps);
-    return {
-      ok: false,
-      result: `patch commit failed and was rolled back (no files changed): ${(e as Error).message}`,
-    };
+    return { ok: false, result: formatIncompleteRollback({ restored, failed, cause: causeMsg }) };
   }
   return { ok: true, result: `patch applied:\n${summary.join("\n")}` };
-}
-
-async function rollbackWrites(
-  backups: Map<string, string | null>,
-  temps: string[],
-): Promise<void> {
-  for (const t of temps) await fs.rm(t, { force: true }).catch(() => {});
-  for (const [abs, orig] of backups) {
-    if (orig === null) await fs.rm(abs, { force: true }).catch(() => {});
-    else await fs.writeFile(abs, orig, "utf8").catch(() => {});
-  }
 }
 
 const HASH_BLANK = "    ";
