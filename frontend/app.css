@@ -512,7 +512,17 @@ html[data-bg-image="on"] button.bgpick.has { border-style: solid; }
 /* Selection is now carried by the BACKGROUND alone: the name is already
    `var(--fg)` on every row, so re-stating the colour here would be dead. */
 .agent-item.sel { background: var(--bg-mid); }
-.agent-item.sub-row { color: inherit; }
+/* sub-agent rows are secondary lines: dimmer than the parent, tighter vertically and horizontally
+   (the 26px ⋯ button was the only thing setting a 40px row height for one-line child rows) */
+.agent-item.sub-row {
+  color: var(--dim);
+  gap: var(--space-2);
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.agent-item.sub-row.sel { color: var(--fg); }
+.agent-item.sub-row .agent-titlerow { gap: var(--space-3); }
+.agent-item.sub-row .rowmenu-btn { height: 18px; }
 /* 8px, the same step as `.conn` — two status marks in the UI should not be one pixel apart */
 .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .dot.running { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
@@ -1446,7 +1456,7 @@ html[data-bg-image="on"] .composer form {
 .cfgmenu-item {
   /* its own height: a full-width menu row sized by its padding, and a fixed 26px shrank it to a centred strip (#254) */
   height: auto;
-  display: flex; align-items: center; gap: var(--space-3); width: 100%; text-align: left;
+  display: flex; align-items: center; justify-content: flex-start; gap: var(--space-3); width: 100%; text-align: left;
   background: transparent; border: none; border-radius: var(--radius-md);
   color: var(--dim); font: inherit; font-size: var(--text-sm); padding: 7px 10px; cursor: pointer;
   white-space: nowrap;
@@ -2274,7 +2284,9 @@ html[data-bg-image="on"] .bgpreview img { background-color: var(--bg-darkest-sol
 .agent-item:hover .rowmenu-btn, .agent-item.sel .rowmenu-btn, .agent-item:focus-within .rowmenu-btn { opacity: 1; }
 .agent-item .rowmenu-btn:hover { color: var(--fg); background: var(--bg-darkest); }
 .rowmenu { position: absolute; right: 6px; top: 100%; z-index: 30; display: flex; flex-direction: column; gap: 2px; background: var(--bg-dark); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 4px; box-shadow: 0 6px 20px rgba(0,0,0,.35); min-width: 120px; }
-.rowmenu button { background: transparent; border: none; color: var(--fg); text-align: left; padding: 5px 8px; border-radius: var(--radius-sm); cursor: pointer; font-size: var(--text-sm); }
+/* vertically stacked menu rows read left-to-right; the bare-button rule centres inline-flex content,
+   which is right for a standalone button but wrong for a menu */
+.rowmenu button { justify-content: flex-start; background: transparent; border: none; color: var(--fg); text-align: left; padding: 5px 8px; border-radius: var(--radius-sm); cursor: pointer; font-size: var(--text-sm); }
 .rowmenu button:hover { background: var(--bg-mid); }
 .new-session-btn { display: flex; align-items: center; gap: var(--space-2); background: transparent; border: 1px dashed var(--line); color: var(--fg); padding: 7px 10px; border-radius: var(--radius-md); cursor: pointer; margin: 8px 0 4px; font: inherit; }
 .new-session-btn:hover { background: var(--bg-mid); }

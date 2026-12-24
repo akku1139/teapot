@@ -2271,6 +2271,12 @@ console.log("deep render ok: feed rows present");
         console.error(`#settings REGRESSION: a section row draws a ${border}px border — the rail is meant to be borderless`);
         process.exit(1);
       }
+      if (cs(menu[0]!).justifyContent !== "flex-start") {
+        console.error(
+          `#settings REGRESSION: a stacked menu row is ${JSON.stringify(cs(menu[0]!).justifyContent)} — the vertical menu must read left-aligned`,
+        );
+        process.exit(1);
+      }
     }
     const visible = () =>
       [...w.document.querySelectorAll(".cfgpanel fieldset")].filter((f) => {
@@ -3946,6 +3952,12 @@ console.log("deep render ok: feed rows present");
   if (!texts.some((t) => /pin/i.test(t))) fail(`the row menu has no pin action: ${JSON.stringify(texts)}`);
   if (!texts.some((t) => /archive/i.test(t))) fail(`the row menu has no archive action: ${JSON.stringify(texts)}`);
   {
+    const menuCs = w.getComputedStyle((menu?.querySelector("button") as HTMLElement) as never);
+    if (menuCs.justifyContent !== "flex-start") {
+      fail(`row-menu actions must be left-aligned (justify-content=${JSON.stringify(menuCs.justifyContent)}) — icon+text rows in a stacked menu read left-to-right`);
+    }
+  }
+  {
     const root = w.document.documentElement;
     const prevBg = root.dataset.bgImage;
     root.dataset.bgImage = "on";
@@ -4213,6 +4225,25 @@ console.log("deep render ok: feed rows present");
   if (!sub) fail("expanding the caret must reveal the sub-agent row");
   if (!sub.classList.contains("sub-row")) fail("a sub-agent row must be marked as a sub-row");
   if (sub.querySelector(".agent-dir")) fail("a sub-agent row must omit its session directory");
+  {
+    const csSub = w.getComputedStyle(sub as never);
+    const parentCs = w.getComputedStyle(gammaRow() as never);
+    const titleCs = w.getComputedStyle(sub.querySelector(".agent-titlerow") as never);
+    const btnCs = w.getComputedStyle(sub.querySelector(".rowmenu-btn") as never);
+    if (csSub.paddingTop !== "4px" || csSub.paddingBottom !== "4px" || csSub.gap !== "4px") {
+      fail(
+        `the sub-agent row is too loose (padding=${JSON.stringify(csSub.paddingTop)}/${JSON.stringify(csSub.paddingBottom)}, ` +
+          `gap=${JSON.stringify(csSub.gap)}) — expected 4px vertical padding and a 4px gap`,
+      );
+    }
+    if (csSub.color === parentCs.color) {
+      fail(`the sub-agent row must read as a dimmer secondary line, but both rows compute ${csSub.color}`);
+    }
+    if (titleCs.gap !== "6px") fail(`the sub-agent title row gap must be 6px (got ${JSON.stringify(titleCs.gap)})`);
+    if (btnCs.height !== "18px") {
+      fail(`the sub-agent ⋯ button must not inflate the row to 26px (height=${JSON.stringify(btnCs.height)})`);
+    }
+  }
   const caret2 = gammaRow()?.querySelector(".caret") as HTMLElement | null;
   caret2?.click();
   await sleep(120);
