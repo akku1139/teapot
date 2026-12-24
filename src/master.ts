@@ -23,7 +23,7 @@ import path from "node:path";
 import os from "node:os";
 import { expandTilde } from "./home.ts";
 import { fileURLToPath } from "node:url";
-import { Agent } from "./agent/agent.ts";
+import { Agent, type SessionActivity } from "./agent/agent.ts";
 import { parseSchedule, matches, nextFireAt, type Schedule } from "./scheduler/cron.ts";
 import type { LlmConfig, ChatFn } from "./agent/llm.ts";
 import type { TeapotEvent } from "./log/events.ts";
@@ -182,6 +182,11 @@ export interface TeapotConfig {
    * grows with the number of sessions.
    */
   sessionTitles?: Record<string, string>;
+  /**
+   * Per-session sort clocks (same one-file reason as sessionTitles): `runSinceMs` for the Running group and
+   * `lastIdleAtMs` for Recent. Written on status transitions only, never on events or session loads.
+   */
+  sessionActivity?: Record<string, SessionActivity>;
   tasks?: TaskConfig[];
   mcpServers?: McpServerConfig[];
   shortContext?: boolean;
@@ -451,6 +456,7 @@ export class Master {
       "tasks",
       "mcpServers",
       "sessionTitles",
+      "sessionActivity",
       "customThemes",
       "password",
       "themePrefs",
@@ -858,6 +864,13 @@ export class Master {
       },
       // ONE owner for a session's name: this map. The agent derives it on every snapshot.
       sessionTitleOf: (sessionId) => this.readSessionTitle(sessionId) ?? undefined,
+      sessionActivityOf: (sessionId) => this.config.sessionActivity?.[sessionId],
+      onSessionActivity: (sessionId, activity) => {
+        const cur = this.config.sessionActivity?.[sessionId];
+        if (cur && cur.runSinceMs === activity.runSinceMs && cur.lastIdleAtMs === activity.lastIdleAtMs) return;
+        (this.config.sessionActivity ??= {})[sessionId] = activity;
+        this.saveConfig();
+      },
       llm,
       sessionDir,
       // boot must touch ONLY config.json and skills; this agent's directory is opened when it is used
@@ -1548,7 +1561,15 @@ if (active().length === 0) wake();
     return path.join(root, sid);
   }
 
-  allSessions(): { id: string; agentId: string; mtimeMs: number; sizeBytes: number; title?: string }[] {
+  allSessions(): {
+    id: string;
+    agentId: string;
+    mtimeMs: number;
+    sizeBytes: number;
+    title?: string;
+    runSinceMs?: number | null;
+    lastIdleAtMs?: number | null;
+  }[] {
     const candidateIds = new Set<string>(this.config.agents.map((a) => a.id).filter(Boolean) as string[]);
     for (const [liveId] of this.agents) candidateIds.add(liveId);
     let names: string[] = [];
@@ -1557,7 +1578,15 @@ if (active().length === 0) wake();
     } catch {
       return [];
     }
-    const out: { id: string; agentId: string; mtimeMs: number; sizeBytes: number }[] = [];
+    const out: {
+      id: string;
+      agentId: string;
+      mtimeMs: number;
+      sizeBytes: number;
+      title?: string;
+      runSinceMs?: number | null;
+      lastIdleAtMs?: number | null;
+    }[] = [];
     for (const d of names) {
       const dirPath = path.join(this.sessionsRoot(), d);
       const { owner, hadManifest } = this.inferSessionOwner(d, candidateIds);
@@ -1572,7 +1601,15 @@ if (active().length === 0) wake();
       } catch {  }
       // from the config map — no second per-directory read
       const title = owner ? this.readSessionTitle(d) ?? undefined : undefined;
-      out.push({ id: d, agentId: owner, mtimeMs: m, sizeBytes: size, ...(title ? { title } : {}) });
+      const activity = this.config.sessionActivity?.[d];
+      out.push({
+        id: d,
+        agentId: owner,
+        mtimeMs: m,
+        sizeBytes: size,
+        ...(title ? { title } : {}),
+        ...(activity ? { runSinceMs: activity.runSinceMs, lastIdleAtMs: activity.lastIdleAtMs } : {}),
+      });
     }
     return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
   }

@@ -112,6 +112,11 @@ export interface ProgressReport {
   ts: string;
 }
 
+export interface SessionActivity {
+  runSinceMs: number | null;
+  lastIdleAtMs: number | null;
+}
+
 export interface AgentOptions {
   id: string;
   workspace: string;
@@ -159,6 +164,13 @@ export interface AgentOptions {
    * the class of bug where a writer forgets to push.
    */
   sessionTitleOf?: (sessionId: string) => string | undefined;
+  /**
+   * Per-session sort clocks, owned by Master's config map: `runSinceMs` (start of the current run) and
+   * `lastIdleAtMs` (end of the last run). The sidebar sorts Running by the former and Recent by the latter, so
+   * events inside a run cannot churn the list.
+   */
+  sessionActivityOf?: (sessionId: string) => SessionActivity | undefined;
+  onSessionActivity?: (sessionId: string, activity: SessionActivity) => void;
   provider?: string;
   globalSkillsDir?: string;
   pluginSkillRoots?: { dir: string; source: string }[];
@@ -391,8 +403,8 @@ export class Agent {
     costUsd: 0 as number | undefined,
   };
 
-  private opts: Required<Omit<AgentOptions, "chatFn" | "supportedParameters" | "supportedEfforts" | "llmRetryWaitsMs" | "deferSessionReads" | "sessionTitleOf" | "bgStartupMs">> &
-    Pick<AgentOptions, "supportedParameters" | "supportedEfforts" | "llmRetryWaitsMs" | "deferSessionReads" | "sessionTitleOf" | "bgStartupMs"> & { chatFn?: ChatFn };
+  private opts: Required<Omit<AgentOptions, "chatFn" | "supportedParameters" | "supportedEfforts" | "llmRetryWaitsMs" | "deferSessionReads" | "sessionTitleOf" | "sessionActivityOf" | "onSessionActivity" | "bgStartupMs">> &
+    Pick<AgentOptions, "supportedParameters" | "supportedEfforts" | "llmRetryWaitsMs" | "deferSessionReads" | "sessionTitleOf" | "sessionActivityOf" | "onSessionActivity" | "bgStartupMs"> & { chatFn?: ChatFn };
   private messages: ChatMessage[] = [];
   get conversation(): readonly ChatMessage[] {
     return this.messages;
@@ -674,6 +686,11 @@ export class Agent {
     };
     this.mainSession = path.basename(opts.sessionDir);
     this.currentSession = this.mainSession;
+    const storedActivity = this.opts.sessionActivityOf?.(this.currentSession);
+    if (storedActivity) {
+      this.runSinceMs = storedActivity.runSinceMs ?? null;
+      this.lastIdleAtMs = storedActivity.lastIdleAtMs ?? null;
+    }
   }
 
   private skillRoots: { dir: string; source: string }[];
@@ -1305,10 +1322,32 @@ export class Agent {
     const last = lineage[lineage.length - 1]!;
     const msgs = await rebuildMessagesFrom(lineage, this.imagesDir);
 
+    let clockRun: number | null = null;
+    let clockIdle: number | null = null;
+    let lastEventTs = 0;
     for (const e of own) {
+      const eventTs = Date.parse(String((e as { ts?: unknown }).ts ?? ""));
+      if (Number.isFinite(eventTs)) lastEventTs = Math.max(lastEventTs, eventTs);
       if (e.type === "state") {
-        const d = e.data as { detail?: string };
-        if (d.detail === "llm turn start") this.stats.turns++;
+        const d = e.data as { detail?: string; from?: string; to?: string; reason?: string };
+        if (d.detail === "llm turn start") {
+          this.stats.turns++;
+        } else if (
+          typeof d.from === "string" &&
+          typeof d.to === "string" &&
+          d.from !== d.to &&
+          d.reason !== "session loaded" &&
+          Number.isFinite(eventTs)
+        ) {
+          if (d.to === "running") {
+            if (clockRun === null) clockRun = eventTs;
+          } else if (/retrying in/.test(d.reason ?? "")) {
+            // a retry wait belongs to the same run
+          } else if (clockRun !== null) {
+            clockIdle = eventTs;
+            clockRun = null;
+          }
+        }
       } else if (e.type === "tool_result") {
         this.stats.toolCalls++;
       } else if (e.type === "usage") {
@@ -1329,6 +1368,16 @@ export class Agent {
         const d = e.data as { summary?: unknown };
         if (typeof d.summary === "string" && d.summary) this.lastCompactSummary = d.summary;
       }
+    }
+    if (clockRun !== null) {
+      // a harness restart mid-run leaves no active run: date it to the run's last event as a finished one
+      clockIdle = Math.max(clockIdle ?? 0, lastEventTs || clockRun);
+      clockRun = null;
+    }
+    if (clockIdle !== null) {
+      this.runSinceMs = clockRun;
+      this.lastIdleAtMs = clockIdle;
+      this.publishSessionActivity();
     }
     /**
      * Only a `usage` at or after the newest compaction describes the context this agent has now.
@@ -1786,6 +1835,8 @@ export class Agent {
       status: this.shownStatus(),
       statusReason: this.statusReason,
       live: this.isLive(),
+      runSinceMs: this.runSinceMs,
+      lastIdleAtMs: this.lastIdleAtMs,
       workspace: this.workspace,
       workspaceMissing: this.isGhost,
       // live count for the header badge — see runningBgShellCount (#197)
@@ -2190,11 +2241,31 @@ export class Agent {
     return s === "idle" && this.isLive() ? "waiting" : s;
   }
 
+  private runSinceMs: number | null = null;
+  private lastIdleAtMs: number | null = null;
+
+  private publishSessionActivity(): void {
+    const next: SessionActivity = { runSinceMs: this.runSinceMs, lastIdleAtMs: this.lastIdleAtMs };
+    const cur = this.opts.sessionActivityOf?.(this.currentSession);
+    if (cur && cur.runSinceMs === next.runSinceMs && cur.lastIdleAtMs === next.lastIdleAtMs) return;
+    this.opts.onSessionActivity?.(this.currentSession, next);
+  }
+
   private setStatus(s: AgentStatus, reason = ""): void {
     const prev = this.status;
     this.status = s;
     this.statusReason = reason;
     if (prev !== s) {
+      if (s === "running") {
+        if (this.runSinceMs === null) {
+          this.runSinceMs = Date.now();
+          this.publishSessionActivity();
+        }
+      } else if (this.runSinceMs !== null && !(s === "error" && this.retrySleeping)) {
+        this.runSinceMs = null;
+        this.lastIdleAtMs = Date.now();
+        this.publishSessionActivity();
+      }
       try {
         this.onControlStatusChange?.(this.opts.id, s);
       } catch {
@@ -2491,8 +2562,8 @@ export class Agent {
             waitMs: wait,
             kind: isRunaway ? "runaway" : "api",
           });
-          this.setStatus("error", `${msg.slice(0, 220)} — retrying in ${Math.round(wait / 1000)}s`);
           this.retrySleeping = true;
+          this.setStatus("error", `${msg.slice(0, 220)} — retrying in ${Math.round(wait / 1000)}s`);
           try {
             await this.sleepInterruptible(wait);
           } finally {

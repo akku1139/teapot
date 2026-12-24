@@ -103,8 +103,8 @@ function apiResponse(url: string) {
       sessions: [
         { id: "alpha-s9", agentId: "alpha", mtimeMs: Date.now() - 1000, sizeBytes: 900 },
         { id: "alpha-s2", agentId: "alpha", mtimeMs: Date.now() - 5000, sizeBytes: 800 },
-        { id: "alpha-s1", agentId: "alpha", mtimeMs: Date.now() - 9000, sizeBytes: 700 },
-        { id: "beta-s1", agentId: "beta", mtimeMs: Date.now() - 2000, sizeBytes: 600 },
+        { id: "alpha-s1", agentId: "alpha", mtimeMs: Date.now() - 9000, sizeBytes: 700, runSinceMs: null, lastIdleAtMs: Date.now() - 9000 },
+        { id: "beta-s1", agentId: "beta", mtimeMs: Date.now() - 2000, sizeBytes: 600, runSinceMs: null, lastIdleAtMs: Date.now() - 2000 },
       ],
     };
   if (u === `/api/agents/${AGENT.id}/load`) return { ok: true };
@@ -3920,6 +3920,8 @@ console.log("deep render ok: feed rows present");
   if (w.document.querySelectorAll(".wsheader").length !== 0)
     fail("workspace headers must be gone - sessions are a flat list now");
   if (rows().length !== 2) fail(`expected two session rows, got ${JSON.stringify(order())}`);
+  if (order().join(",") !== "beta,alpha")
+    fail(`Recent must order by lastIdleAtMs (beta newer than alpha): ${JSON.stringify(order())}`);
   const dirEl = rowFor("alpha")?.querySelector(".agent-dir");
   const dir = dirEl?.textContent?.trim() ?? "";
   if (dir !== "ws") fail(`a session row shows only the directory NAME ("ws"), got ${JSON.stringify(dir)}`);
@@ -3929,39 +3931,16 @@ console.log("deep render ok: feed rows present");
   const rowTitle = rowFor("alpha")?.getAttribute("title") ?? "";
   if (!rowTitle.includes("~/ws"))
     fail(`the row tooltip must use the ~-shortened workspace, got ${JSON.stringify(rowTitle)}`);
-
-  // live ordering: a pushed event for the session a row OPENS dates that agent row.
-  // (beta opens beta-s1, alpha opens alpha-s1 — its bound session, not alpha's newest owned one)
-  const sockLive = appSocket();
-  const pushLive = (agentId: string, session: string, seq: number, offsetMs: number) =>
-    sockLive?.onmessage?.({
-      data: JSON.stringify({
-        kind: "event",
-        agentId,
-        event: {
-          seq,
-          ts: new Date(Date.now() + offsetMs).toISOString(),
-          session,
-          branch: "br0",
-          parent: null,
-          type: "system_note",
-          data: { event: "prompt-delivered", promptId: `live-${seq}`, preview: "live" },
-        },
-      }),
-    });
-  pushLive("alpha", "alpha-s1", 900001, 10_000);
-  await new Promise((r) => setTimeout(r, 80));
-  if (order()[0] !== "alpha") fail(`a new event must move its session to the top (live), got ${JSON.stringify(order())}`);
   const alphaEl = rowFor("alpha") as HTMLElement;
   const betaEl = rowFor("beta") as HTMLElement;
   if (!alphaEl || !betaEl) fail("both rows must exist before the identity checks");
 
-  // the row menu (on beta, the second row) -> pin lifts it, unpin restores, and the ROW DOM NODES survive
-  const menuBtn = betaEl.querySelector(".rowmenu-btn") as HTMLElement | null;
+  // the row menu opens on alpha (the second row): pin lifts it, unpin restores, DOM nodes survive
+  const menuBtn = alphaEl.querySelector(".rowmenu-btn") as HTMLElement | null;
   if (!menuBtn) fail("a session row offers no hover menu button");
   menuBtn?.click();
   await new Promise((r) => setTimeout(r, 60));
-  const menu = betaEl.querySelector(".rowmenu");
+  const menu = alphaEl.querySelector(".rowmenu");
   if (!menu) fail("clicking the row menu button opened no menu");
   const texts = [...(menu?.querySelectorAll("button") ?? [])].map((b) => (b.textContent ?? "").trim());
   if (!texts.some((t) => /pin/i.test(t))) fail(`the row menu has no pin action: ${JSON.stringify(texts)}`);
@@ -3986,16 +3965,16 @@ console.log("deep render ok: feed rows present");
   if (w.document.querySelector(".rowmenu")) fail("clicking outside must close the session row menu");
   menuBtn?.click();
   await new Promise((r) => setTimeout(r, 60));
-  const menu2 = betaEl.querySelector(".rowmenu");
+  const menu2 = alphaEl.querySelector(".rowmenu");
   if (!menu2) fail("reopening the row menu after an outside click failed");
   const pinBtn = [...(menu2?.querySelectorAll("button") ?? [])].find((b) => /pin/i.test(b.textContent ?? "")) as HTMLElement;
   pinBtn.click();
   await new Promise((r) => setTimeout(r, 80));
-  if (order()[0] !== "beta") fail(`a pinned session must move to the top, got ${JSON.stringify(order())}`);
+  if (order()[0] !== "alpha") fail(`a pinned session must move to the top, got ${JSON.stringify(order())}`);
   if (!sameAs(rowFor("alpha"), alphaEl) || !sameAs(rowFor("beta"), betaEl))
     fail("a REORDER must move the existing row DOM nodes, not recreate them (isSameNode)");
   {
-    const pinnedRow = rowFor("beta");
+    const pinnedRow = rowFor("alpha");
     const pinMark = pinnedRow?.querySelector(".pinmark") as HTMLElement | null;
     const trigger = pinnedRow?.querySelector(".rowmenu-btn") as HTMLElement | null;
     if (!pinMark) fail("a pinned session shows no pin marker — the pinned state stays invisible");
@@ -4008,29 +3987,88 @@ console.log("deep render ok: feed rows present");
     if (titleCs.textOverflow !== "ellipsis" || parseFloat(titleCs.minWidth || "0") !== 0)
       fail("a pinned row's title must keep min-width 0 + ellipsis so the pin and ⋯ fit without overflowing");
   }
-  const menuBtn2 = (rowFor("beta") as HTMLElement)?.querySelector(".rowmenu-btn") as HTMLElement | null;
+  const menuBtn2 = (rowFor("alpha") as HTMLElement)?.querySelector(".rowmenu-btn") as HTMLElement | null;
   menuBtn2?.click();
   await new Promise((r) => setTimeout(r, 60));
-  const unpin = [...((rowFor("beta") as HTMLElement)?.querySelectorAll(".rowmenu button") ?? [])].find((b) => /unpin/i.test(b.textContent ?? "")) as HTMLElement | undefined;
+  const unpin = [...((rowFor("alpha") as HTMLElement)?.querySelectorAll(".rowmenu button") ?? [])].find((b) => /unpin/i.test(b.textContent ?? "")) as HTMLElement | undefined;
   if (!unpin) fail("the pinned row menu offers no unpin action");
   unpin?.click();
   await new Promise((r) => setTimeout(r, 80));
-  if (order()[0] !== "alpha") fail(`unpinning must restore latest-event order, got ${JSON.stringify(order())}`);
+  if (order().join(",") !== "beta,alpha")
+    fail(`unpinning must restore Recent order (beta first), got ${JSON.stringify(order())}`);
   if (!sameAs(rowFor("alpha"), alphaEl) || !sameAs(rowFor("beta"), betaEl))
     fail("unpinning must not recreate the row DOM nodes");
-  if (rowFor("beta")?.querySelector(".pinmark")) fail("unpinning must remove the pin marker from the row");
+  if (rowFor("alpha")?.querySelector(".pinmark")) fail("unpinning must remove the pin marker from the row");
 
-  pushLive("beta", "beta-s1", 900002, 20_000);
+  // ---- stable ordering: Running by run START (oldest first), Recent by lastIdleAt, events ignored ----
+  const sock = appSocket();
+  if (!sock?.onmessage) fail("no app socket to drive the ordering checks");
+  const pushSnap = (snapshot: Record<string, unknown>) =>
+    sock?.onmessage?.({ data: JSON.stringify({ kind: "agent-update", agentId: snapshot.id, snapshot }) });
+  const pushEvt = (agentId: string, session: string, seq: number, tsOffset: number) =>
+    sock?.onmessage?.({
+      data: JSON.stringify({
+        kind: "event",
+        agentId,
+        event: {
+          agent: agentId,
+          session,
+          seq,
+          ts: new Date(Date.now() + tsOffset).toISOString(),
+          branch: "br0",
+          parent: null,
+          type: "system_note",
+          data: { event: "prompt-delivered", promptId: `stable-${seq}`, preview: "stable" },
+        },
+      }),
+    });
+  const alphaSnap = (extra: Record<string, unknown>) => ({
+    ...AGENT, id: "alpha", session: "alpha-s1", workspace: AGENT.workspace,
+    runSinceMs: null, lastIdleAtMs: Date.now() - 8_000, ...extra,
+  });
+  const betaSnap = (extra: Record<string, unknown>) => ({
+    ...AGENT, id: "beta", session: "beta-s1", workspace: "/tmp/other-project",
+    runSinceMs: null, lastIdleAtMs: Date.now() - 1_000, ...extra,
+  });
+  pushSnap(alphaSnap({ status: "running", live: true, runSinceMs: 1_000, lastIdleAtMs: 5 }));
+  pushSnap(betaSnap({ status: "running", live: true, runSinceMs: 2_000, lastIdleAtMs: 6 }));
   await new Promise((r) => setTimeout(r, 80));
-  if (order()[0] !== "beta") fail(`the newest event must win as events arrive, got ${JSON.stringify(order())}`);
+  if (order().join(",") !== "alpha,beta")
+    fail(`Running must be ordered by run start OLDEST first (alpha 1000 before beta 2000): ${JSON.stringify(order())}`);
+  // flood BOTH running sessions with events carrying newer timestamps — the old churn source
+  for (let i = 0; i < 12; i++) {
+    pushEvt("beta", "beta-s1", 930000 + i, 60_000 + i * 1_000);
+    pushEvt("alpha", "alpha-s1", 940000 + i, 90_000 + i * 1_000);
+  }
+  await new Promise((r) => setTimeout(r, 120));
+  if (order().join(",") !== "alpha,beta")
+    fail(`events inside a run must NOT reorder running sessions: ${JSON.stringify(order())}`);
   if (!sameAs(rowFor("alpha"), alphaEl) || !sameAs(rowFor("beta"), betaEl))
-    fail("a live reorder must keep the existing row DOM nodes (isSameNode)");
-
-  // reconnect: the socket reopen re-reads the session index (mtime), so an agent that moved while
-  // we were offline takes its proper place (catchUpAfterReconnect only repairs the selected timeline)
-  pushLive("beta", "beta-s1", 900003, 30_000);
+    fail("live events must keep the existing row DOM nodes");
+  // alpha finishes (lastIdle 50_000): still-running beta stays first, alpha lands at the TOP of Recent
+  pushSnap(alphaSnap({ status: "idle", live: false, runSinceMs: null, lastIdleAtMs: 50_000 }));
   await new Promise((r) => setTimeout(r, 80));
-  if (order()[0] !== "beta") fail(`precondition for the reconnect check failed, got ${JSON.stringify(order())}`);
+  if (order().join(",") !== "beta,alpha")
+    fail(`finishing alpha must leave Running (still-running beta first): ${JSON.stringify(order())}`);
+  // beta finishes OLDER (40_000): Recent newest first -> alpha(50k) before beta(40k)
+  pushSnap(betaSnap({ status: "idle", live: false, runSinceMs: null, lastIdleAtMs: 40_000 }));
+  await new Promise((r) => setTimeout(r, 80));
+  if (order().join(",") !== "alpha,beta")
+    fail(`a finished session moves to the TOP of Recent by lastIdleAtMs: ${JSON.stringify(order())}`);
+  // Needs you outranks Recent
+  pushSnap(betaSnap({ status: "needs_operator", live: true, runSinceMs: null, lastIdleAtMs: 40_000 }));
+  await new Promise((r) => setTimeout(r, 80));
+  if (order().join(",") !== "beta,alpha")
+    fail(`Needs you must outrank Recent: ${JSON.stringify(order())}`);
+  pushSnap(betaSnap({ status: "idle", live: false, runSinceMs: null, lastIdleAtMs: 40_000 }));
+  await new Promise((r) => setTimeout(r, 80));
+  if (order().join(",") !== "alpha,beta")
+    fail(`clearing needs-you must restore Recent order: ${JSON.stringify(order())}`);
+  if (!sameAs(rowFor("alpha"), alphaEl) || !sameAs(rowFor("beta"), betaEl))
+    fail("the ordering clock changes must keep the existing row DOM nodes");
+
+  // reconnect re-reads /api/sessions: a session-loaded mtime bump (beta +999999) must NOT reorder;
+  // the refresh is proven by alpha's title arriving from the index
   const origFetch = globalThis.fetch;
   setGlobal("fetch", async (url: string, init?: RequestInit) => {
     const u = String(url).replace(/^https?:\/\/[^/]+/, "").split("?")[0]!;
@@ -4041,8 +4079,8 @@ console.log("deep render ok: feed rows present");
         status: 200,
         json: async () => ({
           sessions: [
-            { id: "alpha-s1", agentId: "alpha", mtimeMs: now + 40_000, sizeBytes: 700 },
-            { id: "beta-s1", agentId: "beta", mtimeMs: now - 2_000, sizeBytes: 600 },
+            { id: "alpha-s1", agentId: "alpha", mtimeMs: now - 9_000, sizeBytes: 700, runSinceMs: null, lastIdleAtMs: 50_000 },
+            { id: "beta-s1", agentId: "beta", mtimeMs: now + 999_999, sizeBytes: 600, title: "beta refreshed", runSinceMs: null, lastIdleAtMs: 40_000 },
           ],
         }),
       };
@@ -4051,11 +4089,17 @@ console.log("deep render ok: feed rows present");
   });
   const oldSock = appSocket();
   oldSock?.onclose?.();
-  const reordered = await waitFor("the reconnect to re-read the session index", () => order()[0] === "alpha", 8_000);
+  const refreshed = await waitFor(
+    "the reconnect to re-read the session index",
+    () => /beta refreshed/.test(rowFor("beta")?.textContent ?? ""),
+    8_000,
+  );
   setGlobal("fetch", origFetch);
-  if (!reordered) fail("a reconnect did not refresh the session index: the order stayed on stale mtimes");
+  if (!refreshed) fail("a reconnect did not refresh the session index");
+  if (order().join(",") !== "alpha,beta")
+    fail(`a session-loaded mtime bump must not reorder the list: got ${JSON.stringify(order())}`);
   if (!sameAs(rowFor("alpha"), alphaEl) || !sameAs(rowFor("beta"), betaEl))
-    fail("the reconnect reorder must keep the existing row DOM nodes");
+    fail("the reconnect refresh must keep the existing row DOM nodes");
 
   const brand = w.document.querySelector(".brand-link") as HTMLElement | null;
   if (!brand) fail("no teapot dashboard link at the top of the left panel");
@@ -4072,7 +4116,7 @@ console.log("deep render ok: feed rows present");
   );
   if (!feedBack) fail("the timeline did not come back after leaving the dashboard");
   if (w.location.pathname === "/") fail("selecting a session must leave the dashboard");
-  console.log("deep render ok: sessions are a flat latest-event list with a pin/archive row menu (#18)");
+  console.log("deep render ok: sessions are a stable-clock flat list with a pin/archive row menu (#18)");
 }
 
 {

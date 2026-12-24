@@ -41,7 +41,7 @@ import { bgJobTails, mergeBgJobs } from "./lib/bg-jobs-merge";
 import { inputForPty } from "./lib/term-input";
 import { arrivesRead } from "./lib/notif-read";
 import { connLiveNow, connTitleNow, refreshNetwork, setSocketUp, wakeNeedsBanner, watchNetwork } from "./lib/conn";
-import { filterGhostAgents, sortSessionRows, subtreeLastEvent } from "./lib/session-list";
+import { filterGhostAgents, sortSessionRows, type SessionClock } from "./lib/session-list";
 import { dateIso, monthGrid, monthKey, tasksOnDay } from "./lib/schedule-calendar";
 import { effectiveProviderOf, mayResyncProvider, modelOnProviderSwitch, modelPlaceholderFor, type ProviderLike } from "./lib/model-selection";
 import { composerValueChanged, shouldWriteComposerValue } from "./lib/composer-ime";
@@ -156,6 +156,8 @@ interface Agent {
   session: string; branch: string; goal: { status: string; text: string; verify?: string; audit?: { verdict: "approved" | "changes-required"; feedback: string; at: string } };
   sessionTitle?: string;
   workspaceMissing?: boolean;
+  runSinceMs?: number | null;
+  lastIdleAtMs?: number | null;
   bgRunning?: number;
   bgJobs?: BgJob[];
   latestProgress?: LatestProgress; stats: AgentStats; model: string; provider?: string;
@@ -226,7 +228,26 @@ export default function App() {
   const [sessionsByAgent, setSessionsByAgent] = createSignal<Map<string, string[]>>(new Map());
   const [sessionTitles, setSessionTitles] = createSignal<Map<string, string>>(new Map());
   const [sessionMtimes, setSessionMtimes] = createSignal<Map<string, number>>(new Map());
-  const [liveEventAt, setLiveEventAt] = createSignal<Map<string, number>>(new Map());
+  type SessionActivityClock = { runSinceMs?: number | undefined; lastIdleAtMs?: number | undefined };
+  const [sessionActivity, setSessionActivity] = createSignal<Map<string, SessionActivityClock>>(new Map());
+  const putSessionActivity = (sessionId: string, runSince: unknown, lastIdle: unknown) => {
+    const next: SessionActivityClock = {
+      runSinceMs: typeof runSince === "number" ? runSince : undefined,
+      lastIdleAtMs: typeof lastIdle === "number" ? lastIdle : undefined,
+    };
+    setSessionActivity((prev) => {
+      const cur = prev.get(sessionId);
+      if (cur && cur.runSinceMs === next.runSinceMs && cur.lastIdleAtMs === next.lastIdleAtMs) return prev;
+      const m = new Map(prev);
+      m.set(sessionId, next);
+      return m;
+    });
+  };
+  const syncAgentActivity = (a: Agent | undefined): void => {
+    if (!a || !a.session) return;
+    if (a.runSinceMs === undefined && a.lastIdleAtMs === undefined) return;
+    putSessionActivity(a.session, a.runSinceMs ?? undefined, a.lastIdleAtMs ?? undefined);
+  };
   const [pinnedAgents, setPinnedAgents] = createSignal<Set<string>>((() => {
     try {
       const keys: string[] = JSON.parse(localStorage.getItem("teapot.pins") ?? "[]");
@@ -257,10 +278,21 @@ export default function App() {
         const byAgent = new Map<string, string[]>();
         const titles = new Map<string, string>();
         const mtimes = new Map<string, number>();
+        const activity = new Map(sessionActivity());
+        let activityChanged = false;
         for (const s of r.sessions ?? []) {
           byId.set(s.id, s.agentId);
           if (typeof s.title === "string" && s.title) titles.set(s.id, s.title);
           if (typeof s.mtimeMs === "number") mtimes.set(s.id, s.mtimeMs);
+          if ("runSinceMs" in s || "lastIdleAtMs" in s) {
+            const runSinceMs = typeof s.runSinceMs === "number" ? s.runSinceMs : undefined;
+            const lastIdleAtMs = typeof s.lastIdleAtMs === "number" ? s.lastIdleAtMs : undefined;
+            const cur = activity.get(s.id);
+            if (!cur || cur.runSinceMs !== runSinceMs || cur.lastIdleAtMs !== lastIdleAtMs) {
+              activity.set(s.id, { runSinceMs, lastIdleAtMs });
+              activityChanged = true;
+            }
+          }
           const list = byAgent.get(s.agentId) ?? [];
           list.push(s.id);
           byAgent.set(s.agentId, list);
@@ -269,6 +301,7 @@ export default function App() {
         setSessionsByAgent(byAgent);
         setSessionTitles(titles);
         setSessionMtimes(mtimes);
+        if (activityChanged) setSessionActivity(activity);
         indexFetched = true;
       } catch {
       }
@@ -1547,6 +1580,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
             agentSetChanged = true;
           return mergeAgentSnapshots(prev, d.agents ?? []);
         });
+        for (const a of (d.agents ?? []) as Agent[]) syncAgentActivity(a);
         if (agentSetChanged) void refreshSessionIndex();
       })
       .catch(() => {});
@@ -1587,22 +1621,34 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
 
   /**
    * A sidebar row is an AGENT (the row shows the session that agent currently opens); pinning is per
-   * agent id. Its recency is the latest event of the session it OPENS — resolveTimelineSession is the
-   * same rule select() uses — raised to the newest event anywhere in its subtree so a sub-agent's
-   * activity lifts the parent group.
+   * agent id. resolveTimelineSession is the same rule select() uses, so the row's clocks always belong
+   * to the session its click opens.
    */
-  const sessionLastEventAt = (sid: string | null | undefined): number =>
-    sid ? Math.max(liveEventAt().get(sid) ?? 0, sessionMtimes().get(sid) ?? 0) : 0;
   const rowSessionIdOf = (agentId: string): string | null =>
     resolveTimelineSession(sessionsByAgent().get(agentId), agentById().get(agentId)?.session);
-  const directLastEventOf = (agentId: string): number => sessionLastEventAt(rowSessionIdOf(agentId));
-  const lastEventOf = (agentId: string): number => subtreeLastEvent(agents(), agentId, directLastEventOf);
+  /**
+   * Each row is dated by the session it OPENS, using the server's run clocks (never by event timestamps:
+   * every event used to bump the row and concurrently running sessions swapped places all the time).
+   * A session without stored activity falls back to the /api/sessions mtime until it runs once.
+   */
+  const rowClockOf = (agentId: string): SessionClock => {
+    const sid = rowSessionIdOf(agentId);
+    const activity = sid ? sessionActivity().get(sid) : undefined;
+    const a = agentById().get(agentId);
+    const needsYou =
+      !!a && (a.status === "needs_operator" || a.status === "error" || notifs().some((n) => !n.read && n.agentId === agentId));
+    return {
+      runningSince: activity?.runSinceMs,
+      lastIdleAt: activity?.lastIdleAtMs ?? (sid ? sessionMtimes().get(sid) ?? 0 : 0),
+      needsYou,
+    };
+  };
 
   const sessionRows = createMemo(() =>
     sortSessionRows({
       agents: filterGhostAgents(agents(), hideGhosts()),
       pinned: pinnedAgents(),
-      lastEventOf,
+      clockOf: rowClockOf,
       collapsedSubs: new Set(agents().filter((a) => subsCollapsed(a.id)).map((a) => a.id)),
     }),
   );
@@ -2549,26 +2595,9 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
         dispatchFilesChanged(msg.agentId);
         return;
       }
-      /**
-       * Every logged event is broadcast (master: agent.log.onEvent -> kind "event"), so the left
-       * panel's "latest event" order moves live with no REST poll: remember each agent's newest
-       * event timestamp.
-       */
-      if (msg.kind === "event") {
-        const ev = msg.event as { ts?: string; session?: string } | undefined;
-        const ts = Date.parse(String(ev?.ts ?? ""));
-        const sid = typeof ev?.session === "string" ? ev.session : "";
-        if (sid && Number.isFinite(ts)) {
-          setLiveEventAt((prev) => {
-            if ((prev.get(sid) ?? 0) >= ts) return prev;
-            const next = new Map(prev);
-            next.set(sid, ts);
-            return next;
-          });
-        }
-      }
       if (msg.kind === "hello" && Array.isArray(msg.agents)) {
         setAgents((prev) => mergeAgentSnapshots(prev, msg.agents as Agent[]));
+        for (const a of msg.agents as Agent[]) syncAgentActivity(a);
         const list = agents();
         setLiveByAgent((prev) =>
           pruneDeadLiveBuffers(prev, (id) => bufferStatusOf(list.find((x) => x.id === id))),
@@ -2669,6 +2698,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
           live?: boolean;
           ctx?: { compacting?: unknown };
         };
+        syncAgentActivity(msg.snapshot as Agent);
         // `live` is the CONTROL flag (stop offered, work held) and stays true for a compaction and a parked
         // question — neither produces tokens, so the stream is over by the snapshot that carries them.
         if (liveStreamEndedBy(snap)) {
