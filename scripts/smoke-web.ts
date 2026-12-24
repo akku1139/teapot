@@ -5439,6 +5439,61 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
   console.log("deep render ok: the cascade gives summary labels an ellipsis and composer icons a bottom edge (#css-cascade)");
 }
 
+{
+  /**
+   * A permission-denied directory must not resize the new-agent modal: the "cannot read" line used to
+   * be a sibling below the fixed 220px .dirlist, so it added a row and changed the window height. It
+   * now lives INSIDE the directory box as the destination's content, and the path field shows where
+   * the operator tried to go (stale entries of the previous directory are dropped).
+   */
+  const fail = (msg: string): never => { console.error(`#direrr REGRESSION: ${msg}`); process.exit(1); };
+  const newBtn = w.document.querySelector(".new-session-btn") as HTMLElement | null;
+  if (!newBtn) fail("no new-session button to open the modal");
+  const origFetch = globalThis.fetch;
+  setGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const raw = String(url).replace(/^https?:\/\/[^/]+/, "");
+    if (raw.split("?")[0] === "/api/fs") {
+      const q = decodeURIComponent((raw.split("path=")[1] ?? "").split("&")[0]!);
+      if (q.includes("locked"))
+        return {
+          ok: false,
+          status: 403,
+          json: async () => ({ error: "EACCES: permission denied, scandir '/root/locked' — cannot read" }),
+        };
+      return { ok: true, status: 200, json: async () => ({ path: q || "/home/tmp", parent: "/home", entries: ["sub", "locked"] }) };
+    }
+    return origFetch(url, init);
+  });
+  newBtn?.click();
+  if (!(await waitFor("the new-agent modal", () => !!w.document.querySelector(".dirlist"), 4_000)))
+    fail("the new-session modal did not open");
+  if (!(await waitFor("the directory listing", () =>
+    [...w.document.querySelectorAll(".direntry")].some((d) => /locked/.test(d.textContent ?? "")), 4_000)))
+    fail("the fixture directory listing never rendered — vacuous");
+  const list = w.document.querySelector(".dirlist") as HTMLElement | null;
+  const pathInput = w.document.querySelector(".modal input.mono") as HTMLInputElement | null;
+  if (!list || !pathInput) fail("no .dirlist / path input — the modal changed shape");
+  const locked = [...w.document.querySelectorAll(".direntry")].find((d) => /locked/.test(d.textContent ?? "")) as
+    | HTMLElement
+    | undefined;
+  locked?.click();
+  if (!(await waitFor("cannot read inside the directory box", () => !!w.document.querySelector(".dirlist .direrr"), 4_000)))
+    fail("a permission-denied browse must put its error INSIDE .dirlist, not add a line below it");
+  const errs = [...w.document.querySelectorAll(".direrr")];
+  if (errs.some((x) => !x.closest(".dirlist"))) fail("an error renders outside the fixed-height directory box — the modal grows");
+  if (!/cannot read|permission denied/i.test(errs[0]?.textContent ?? "")) fail("the error text does not say cannot read");
+  if (!String(pathInput?.value ?? "").includes("locked"))
+    fail(`the path field must show the destination we tried (got ${JSON.stringify(pathInput?.value)})`);
+  if (w.document.querySelectorAll(".direntry").length !== 0)
+    fail("entries from the previous directory survived a failed browse — they describe the wrong place");
+  const height = w.getComputedStyle(list as never).height;
+  if (height !== "220px") fail(`the directory box lost its fixed height (${JSON.stringify(height)})`);
+  (w.document.querySelector(".modal-head .iconbtn") as HTMLElement | null)?.click();
+  setGlobal("fetch", origFetch);
+  await new Promise((r) => setTimeout(r, 80));
+  console.log("deep render ok: a cannot-read directory error lives inside the fixed directory box (#direrr)");
+}
+
 await new Promise((r) => setTimeout(r, 120));
 console.log(`first render survived (${fetchCount} api calls served)`);
 process.exit(0);

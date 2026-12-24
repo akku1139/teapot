@@ -2306,7 +2306,8 @@ html[data-bg-image="on"] .bgpreview img { background-color: var(--bg-darkest-sol
 .schedulepage .schedcal-list { margin-top: 16px; gap: 4px; }
 .schedulepage .schedcal-task { font-size: var(--text-sm); padding: 7px 9px; gap: var(--space-2); }
 .schedulepage .schedcal-empty { font-size: var(--text-sm); }
-.direrr { color: var(--err); font-size: var(--text-sm); }
+.direrr { color: var(--err); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.dirlist .direrr { padding: 6px 8px; }
 .infogrid { display: flex; flex-direction: column; gap: 4px; }
 .inforow { display: flex; gap: 10px; justify-content: space-between; max-width: 420px; font-size: var(--text-sm); }
 .inforow span { color: var(--dim); }

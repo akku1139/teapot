@@ -5685,12 +5685,18 @@ function NewAgentModal(props: {
 
   async function browse(p?: string) {
     setErr("");
+    const target = p ?? dir();
     try {
-      const d = await api(`/api/fs?path=${encodeURIComponent(p ?? dir())}`);
+      const d = await api(`/api/fs?path=${encodeURIComponent(target)}`);
       setDir(d.path);
       setParent(d.parent ?? "");
       setEntries(d.entries ?? []);
     } catch (e) {
+      // the failed destination is where the operator tried to go: show it in the path field and put the
+      // error in the fixed-height list box instead of adding a line that resizes the modal
+      setDir(target);
+      setParent("");
+      setEntries([]);
       setErr(String((e as Error).message ?? e));
     }
   }
@@ -5722,11 +5728,11 @@ function NewAgentModal(props: {
           </div>
         </label>
         <div class="dirlist">
+          <Show when={err()}><div class="direrr">⚠ {err()}</div></Show>
           <For each={entries()}>{(n) =>
             <div class="direntry" onClick={() => browse(`${dir()}/${n}`.replace(/\/+/g, "/"))}>📁 {n}</div>
           }</For>
         </div>
-        <Show when={err()}><span class="direrr">{err()}</span></Show>
         <div class="ctlrow" style="gap:10px">
           <label style="flex:1">agent name <input type="text" placeholder="(directory name)" value={name()} onInput={(e) => setName(e.currentTarget.value)} /></label>
           <label style="flex:0 1 auto;min-width:0">provider
