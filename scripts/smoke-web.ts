@@ -4255,9 +4255,35 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
    * message. The row now carries `tone-<author>` and the marker inherits it.
    */
   // the preceding checks may leave another session selected — the row has to be drawn on THIS timeline
-  ([...w.document.querySelectorAll(".agent-item")].find((el) =>
-    new RegExp("\\balpha\\b").test(el.textContent ?? "")) as HTMLElement | undefined)?.click();
-  for (let i = 0; i < 20; i++) await new Promise((r) => requestAnimationFrame(() => r(null)));
+  const alphaRow = [...w.document.querySelectorAll(".agent-item")].find((el) =>
+    new RegExp("\\balpha\\b").test(el.textContent ?? "")) as HTMLElement | undefined;
+  if (!alphaRow) {
+    console.error("#tone check: no alpha row to select — the check would be vacuous");
+    process.exit(1);
+  }
+  /**
+   * Clicking the row re-opens the timeline: `select()` fetches the events and then re-reads `/api/agents`, which
+   * merges a fresh snapshot OVER anything pushed meanwhile. A fixed frame count let the push land before that
+   * refresh on a slow runner and the row was erased again — wait for the switch to settle, then push.
+   */
+  alphaRow.click();
+  if (
+    !(await waitFor(
+      "the alpha timeline to finish loading before the snapshot push",
+      () => {
+        const sub = w.document.querySelector(".chan-head .sub")?.textContent ?? "";
+        const feed = w.document.querySelector(".feed");
+        return (
+          sub.includes(`${AGENT.session}/`) &&
+          !!feed &&
+          w.document.querySelectorAll(".feed .msg").length > 0 &&
+          !/loading (?:timeline|newer events)/i.test(feed.textContent ?? "")
+        );
+      },
+      8_000,
+    ))
+  )
+    process.exit(1);
   appSocket()?.onmessage?.({
     data: JSON.stringify({
       kind: "agent-update",
@@ -4270,8 +4296,14 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
       },
     }),
   });
-  for (let i = 0; i < 30; i++) await new Promise((r) => requestAnimationFrame(() => r(null)));
-  const row = [...w.document.querySelectorAll(".feed .msg")].find((n) => (n.textContent ?? "").includes("already waiting"));
+  const rowFound = await waitFor(
+    "the queued harness row to render",
+    () => [...w.document.querySelectorAll(".feed .msg")].some((n) => (n.textContent ?? "").includes("already waiting")),
+    5_000,
+  );
+  const row = rowFound
+    ? [...w.document.querySelectorAll(".feed .msg")].find((n) => (n.textContent ?? "").includes("already waiting"))
+    : undefined;
   if (!row) {
     console.error("#tone check: the queued harness row is missing — the check would be vacuous");
     process.exit(1);
