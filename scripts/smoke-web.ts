@@ -3040,6 +3040,61 @@ console.log("deep render ok: feed rows present");
 }
 
 {
+  /**
+   * A compaction card with nothing to expand (truncate mode) renders `<b>compacted</b><span class=meta>
+   * truncate · …` inside a plain block `.embed`. The flex `<summary>` of an expandable card spaces that pair
+   * with `gap`; the block card had no rule, so the row read "context compactedtruncate · 751k → 211k tok".
+   */
+  const alphaRow = [...w.document.querySelectorAll(".agent-item")].find((el) =>
+    /\balpha\b/.test(el.textContent ?? "")) as HTMLElement | undefined;
+  alphaRow?.click();
+  await waitFor("the alpha timeline", () => w.location.pathname.includes("alpha-s1"), 4_000);
+  appSocket()?.onmessage?.({
+    data: JSON.stringify({
+      kind: "event",
+      agentId: AGENT.id,
+      event: {
+        agent: AGENT.id,
+        id: "compact-trunc",
+        seq: 92101,
+        ts: new Date().toISOString(),
+        session: "alpha-s1",
+        branch: "br0",
+        parent: null,
+        type: "compaction",
+        data: { mode: "truncate", tokensBefore: 751_000, tokensAfter: 211_000, summarized: 0, dropped: 455 },
+      },
+    }),
+  });
+  if (!(await waitFor("the truncate compaction card", () => bodyText().includes("older history dropped"), 6_000))) {
+    console.error("#compact-space check: no truncate compaction card rendered — the check would be vacuous");
+    process.exit(1);
+  }
+  const cards = [...w.document.querySelectorAll(".embed.compaction")].filter((el) => el.tagName !== "DETAILS");
+  const card = cards.at(-1) as HTMLElement | undefined;
+  if (!card) {
+    console.error("#compact-space check: no non-summary compaction card — the check would be vacuous");
+    process.exit(1);
+  }
+  const kids = [...card.children];
+  const bi = kids.findIndex((k) => k.tagName === "B");
+  const meta = bi >= 0 ? kids[bi + 1] : undefined;
+  if (bi < 0 || !meta || !meta.classList.contains("meta")) {
+    console.error("#compact-space check: the bold label is not followed by .meta — nothing under test");
+    process.exit(1);
+  }
+  const marginLeft = w.getComputedStyle(meta as never).marginLeft;
+  if (!(parseFloat(marginLeft) > 0)) {
+    console.error(
+      `#compact-space REGRESSION: the bold label and its meta have no gap (margin-left ${JSON.stringify(marginLeft)}) — ` +
+        `the row reads "context compactedtruncate · …"`,
+    );
+    process.exit(1);
+  }
+  console.log("deep render ok: a block compaction card separates its label from the meta (#compact-space)");
+}
+
+{
   const feed = w.document.querySelector(".feed") as HTMLElement | null;
   const ta = w.document.querySelector(".composer textarea") as HTMLTextAreaElement | null;
   if (!feed || !ta) {

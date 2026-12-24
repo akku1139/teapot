@@ -875,6 +875,9 @@ html[data-bg-image="on"] .embed {
 .embed[open] summary { margin-bottom: 4px; }
 .embed .mono { font-family: ui-monospace, Menlo, monospace; font-size: var(--text-sm); white-space: pre-wrap; word-break: break-word; max-height: 340px; overflow-y: auto; }
 .embed .meta { color: var(--dim); font-size: var(--text-xs); margin-top: 3px; }
+/* a NON-summary embed card is a block: a bold label followed by inline dim meta needs its own gap, or
+   the pair renders concatenated ("context compactedtruncate" — the flex <summary> gets this from gap) */
+.embed > b + .meta { margin-left: var(--space-3); }
 
 /* collapsible reasoning trace */
 .reasoning {
