@@ -12,7 +12,7 @@ import { isBareAcknowledgement } from "./ack.ts";
 import { claimsContextLimit, claimsOwnLimit, usageLine } from "./context-claim.ts";
 import { usageAfterLastCompaction } from "./restore-usage.ts";
 import { isPlaceholderContent, isMalformedToolCall } from "./sentinel.ts";
-import { compactionNotice } from "./compaction-notice.ts";
+import { clipCompactionSummary, compactionNotice } from "./compaction-notice.ts";
 import { isDegenerateRepeat, isRepeatedThought } from "./loop-guard.ts";
 import { namesBlocker, reportsAttempt } from "./blocker.ts";
 import { mcp } from "./mcp-registry.ts";
@@ -4188,6 +4188,7 @@ export class Agent {
           ...this.messages.slice(halfCut),
         ];
       } else {
+        summary = clipCompactionSummary(summary.trim());
         noticeLine = usageLine(this.estimateTokens(this.messages.slice(cut)), this.opts.contextTokenBudget, this.opts.contextWindowTokens);
         /**
          * The usage line is computed ONCE, from the kept tail, and then WRITTEN INTO the compaction event.
@@ -4261,7 +4262,7 @@ export class Agent {
         summarized: summarizedCount,
         dropped: droppedCount,
         mode,
-        ...(summary ? { summary: String(summary).slice(0, 20_000) } : {}),
+        ...(summary ? { summary } : {}),
         /**
          * The usage line the notice carries, recorded HERE because this is the event `restoreFromLog` replays.
          *

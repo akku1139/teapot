@@ -15,6 +15,16 @@
  * every restore. So it is written into the `compaction` event when it happens and read back verbatim; an older log
  * without it simply gets the notice it always had, and nothing is rewritten.
  */
+export const COMPACT_SUMMARY_MAX_CHARS = 80_000;
+
+export function clipCompactionSummary(summary: string): string {
+  if (summary.length <= COMPACT_SUMMARY_MAX_CHARS) return summary;
+  const marker = (dropped: number) => `\n… (compaction summary clipped: ${dropped} more characters)`;
+  const room = Math.max(0, COMPACT_SUMMARY_MAX_CHARS - marker(summary.length).length);
+  const head = summary.slice(0, room);
+  return head + marker(summary.length - head.length);
+}
+
 export interface CompactionNoticeInput {
   summarized: number;
   summary: string;
