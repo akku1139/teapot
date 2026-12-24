@@ -4907,9 +4907,28 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
     console.error("#goal-pane check: the auto-continue control is missing — vacuous");
     process.exit(1);
   }
-  if (!auto.closest(".goalhead")) {
+  if (!auto.closest(".rightbar h3")) {
     console.error("#goal-pane REGRESSION: the auto-continue toggle is not in the goal header");
     process.exit(1);
+  }
+  {
+    const heads = [...w.document.querySelectorAll(".rightbar h3")];
+    if (heads.length < 4) {
+      console.error(`#goal-pane check: only ${heads.length} right-panel heading(s) — vacuous`);
+      process.exit(1);
+    }
+    const bad = heads.filter((h) => {
+      const cs = w.document.defaultView.getComputedStyle(h as never);
+      return cs.display !== "flex" || !(parseFloat(cs.gap || "0") > 0);
+    });
+    if (bad.length) {
+      console.error(
+        `#goal-pane REGRESSION: ${bad.length} right-panel heading(s) are not the shared flex header ` +
+          `(${bad.map((h) => JSON.stringify((h.textContent ?? "").trim().slice(0, 24))).join(", ")}) — ` +
+          `their label and badge/controls concatenate with no space`,
+      );
+      process.exit(1);
+    }
   }
   if (auto.closest("form")) {
     console.error("#goal-pane REGRESSION: auto-continue is still inside the save form, which is what confused #206");

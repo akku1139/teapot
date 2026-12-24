@@ -1180,7 +1180,9 @@ html[data-bg-image="on"] .composer form {
 .rightbar { background: var(--bg-dark); border-left: 1px solid var(--line); overflow-y: auto; padding: 14px; font-size: var(--text-sm); display: flex; flex-direction: column; min-height: 0; scrollbar-gutter: stable; }
 /* sections must never compress to fit — the panel scrolls instead */
 .rightbar > * { flex-shrink: 0; }
-.rightbar h3 { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--dim); margin: 14px 0 6px; }
+/* every right-panel heading is one shared shape: a label plus optional badges/controls, spaced by flex gap
+   (a bare <h3> concatenates its text and inline children: "todo0/3 done", "model· 2 models") */
+.rightbar h3 { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--dim); margin: 14px 0 6px; }
 .rightbar h3:first-of-type { margin-top: 0; }
 .card { background: var(--bg-darkest); border-radius: var(--radius-lg); padding: 10px; white-space: pre-wrap; word-break: break-word; max-height: 200px; overflow-y: auto; }
 .card .cardbody,
@@ -2228,10 +2230,6 @@ html[data-bg-image="on"] .bgpreview img { background-color: var(--bg-darkest-sol
   text-overflow: ellipsis;
 }
 
-.goalhead {
-  display: flex; align-items: center; gap: var(--space-2);
-  flex-wrap: wrap; min-width: 0;
-}
 .goalauto {
   display: inline-flex; align-items: center; gap: var(--space-1);
   margin-left: auto; font-size: var(--text-xs); color: var(--dim); cursor: pointer; white-space: nowrap;

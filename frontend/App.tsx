@@ -5032,7 +5032,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
           </div>
 
 
-          <h3 class="goalhead" title="what the agent is working toward. Stored with the session; the agent reads it via get_goal(). Auto-continue keeps looping while the status is 'active' and stops when marked done.">🎯 goal
+          <h3 title="what the agent is working toward. Stored with the session; the agent reads it via get_goal(). Auto-continue keeps looping while the status is 'active' and stops when marked done.">🎯 goal
             <Show
               when={!!sel()!.goal.text.trim()}
               fallback={<span class="badge" title="no goal set yet">no goal</span>}
