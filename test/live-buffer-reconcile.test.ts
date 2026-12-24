@@ -32,6 +32,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  bufferStatusOf,
+  liveStreamEndedBy,
   reconcileLiveBuffer,
   isCoveredByLog,
   isLiveStatus,
@@ -140,6 +142,46 @@ test("the prune helper uses the shared predicate (#40)", () => {
 });
 
 /* ---------- the wiring, which was the real bug twice already ---------- */
+
+test("a compaction snapshot ends the stream even though live is true (#thinking-on-compact)", () => {
+  /**
+   * Reported: "セッションを見に行ったら compact 中なのに出力中の thinking が残ってた".
+   *
+   * The server's `live` is the CONTROL flag (stop offered) and is true while compacting; `waiting` is also
+   * what isLiveStatus counts as live. A snapshot with ctx.compacting is a compaction — it produces no
+   * tokens, so the previous turn's buffered thinking is stale.
+   */
+  assert.equal(
+    liveStreamEndedBy({ status: "waiting", live: true, ctx: { compacting: "summarizing" } }),
+    true,
+    "a compaction snapshot must end the stream",
+  );
+  assert.equal(liveStreamEndedBy({ status: "waiting", live: true }), false, "a plain waiting (parked) keeps it");
+  assert.equal(liveStreamEndedBy({ status: "running", live: true }), false, "running keeps it");
+  assert.equal(liveStreamEndedBy({ status: "needs_operator", live: true }), true, "a parked question ends it");
+  assert.equal(liveStreamEndedBy({ status: "idle", live: false }), true, "idle without live ends it");
+  assert.equal(liveStreamEndedBy({ status: "idle", live: true }), false, "idle while still live is a blip");
+});
+
+test("bufferStatusOf treats compacting and needs_operator as dead for pruning (#thinking-on-compact)", () => {
+  const live = {
+    status: "waiting",
+    live: true,
+    ctx: { compacting: "harvesting" },
+  };
+  assert.equal(
+    bufferStatusOf(live),
+    "stopped",
+    "a compacting agent must not count as live for pruning — the stale buffer would never be dropped",
+  );
+  assert.equal(bufferStatusOf({ status: "waiting" }), "waiting", "an ordinary waiting agent stays live");
+  assert.equal(bufferStatusOf({ status: "running" }), "running");
+  assert.equal(bufferStatusOf(undefined), undefined, "absence of the agent is absence of evidence");
+  // and the prune agrees end to end
+  const buf: LiveBuf = { text: "", reasoning: "old streamed thinking", at: Date.now() - 60_000 };
+  const pruned = pruneDeadLiveBuffers(new Map([["a", buf]]), () => bufferStatusOf(live));
+  assert.equal(pruned.size, 0, "the compacting agent's stale buffer is pruned immediately");
+});
 
 /* ---------- the WS hello snapshot was being discarded ---------- */
 

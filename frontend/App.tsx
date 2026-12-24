@@ -8,10 +8,12 @@ import { evictOver, weighJson } from "./lib/retention";
 import { renderMarkdownCached } from "./lib/markdown";
 import {
   applyDelta,
+  bufferStatusOf,
   clearLive,
   clearThinkClockIfDone,
   isTurnBoundary,
   isOwnLiveWork,
+  liveStreamEndedBy,
   pruneDeadLiveBuffers,
   reconcileLiveBuffer,
   agentIsLive,
@@ -974,6 +976,10 @@ export default function App() {
   const settleLiveBuffer = () => {
     const buf = live();
     if (!buf) return;
+    if (bufferStatusOf(sel()) === "stopped") {
+      setLive(null);
+      return;
+    }
     const next = reconcileLiveBuffer(buf, events(), sel()?.status);
     if (!next) setLive(null);
     else if (next.text !== buf.text || next.reasoning !== buf.reasoning) setLive(next);
@@ -1007,7 +1013,7 @@ export default function App() {
     () => ({ list: agents(), selected: selected(), live: live() }),
     ({ list, selected: selId, live: buf }) => {
       setLiveByAgent((prev) =>
-        pruneDeadLiveBuffers(prev, (id) => list.find((x) => x.id === id)?.status),
+        pruneDeadLiveBuffers(prev, (id) => bufferStatusOf(list.find((x) => x.id === id))),
       );
       setThinkStartedAt((cur) => clearThinkClockIfDone(cur, list, selId, buf));
     },
@@ -2165,7 +2171,8 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
     if (selected() !== id) return;
     setLiveByAgent((prev) => {
       const cur = prev.get(id) ?? null;
-      const next = reconcileLiveBuffer(cur, events(), sel()?.status);
+      const ended = bufferStatusOf(sel()) === "stopped";
+      const next = ended ? null : reconcileLiveBuffer(cur, events(), sel()?.status);
       if (next === cur) return prev;
       const m = new Map(prev);
       if (next) m.set(id, next);
@@ -2497,7 +2504,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
         setAgents((prev) => mergeAgentSnapshots(prev, msg.agents as Agent[]));
         const list = agents();
         setLiveByAgent((prev) =>
-          pruneDeadLiveBuffers(prev, (id) => list.find((x) => x.id === id)?.status),
+          pruneDeadLiveBuffers(prev, (id) => bufferStatusOf(list.find((x) => x.id === id))),
         );
         return;
       }
@@ -2560,6 +2567,12 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
         return;
       }
       if (msg.kind === "compaction-progress") {
+        // A compaction is a WAIT, not a token stream: the previous turn's buffered thinking is stale the
+        // moment it starts, even for an agent we are not viewing.
+        if (msg.phase !== "done") {
+          setLiveByAgent((prev) => clearLive(prev, msg.agentId));
+          if (msg.agentId === selected()) setThinkStartedAt(0);
+        }
         if (msg.agentId !== selected()) return;
         if (msg.phase === "done") setCompacting(null);
         else setCompacting({ phase: msg.phase, summarized: msg.summarized });
@@ -2583,11 +2596,15 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
          * under a `waiting` header: "スリープから復帰したときに waiting ステータスなのに (thinking) が出たまま" (#234). The
          * snapshot is authoritative about "is work in flight", so it is the right trigger.
          */
-        const snap = msg.snapshot as { id: string; status?: string; live?: boolean };
-        // ONLY `running` keeps the stream: `waiting` is a compaction and `needs_operator` is a parked question — neither is
-        // producing tokens, and both are exactly the states the operator found "(thinking)" stuck under.
-        const alive = snap.live ?? snap.status === "running";
-        if (!alive) {
+        const snap = msg.snapshot as {
+          id: string;
+          status?: string;
+          live?: boolean;
+          ctx?: { compacting?: unknown };
+        };
+        // `live` is the CONTROL flag (stop offered, work held) and stays true for a compaction and a parked
+        // question — neither produces tokens, so the stream is over by the snapshot that carries them.
+        if (liveStreamEndedBy(snap)) {
           setLiveByAgent((prev) => clearLive(prev, snap.id));
           if (snap.id === selected()) setThinkStartedAt(0);
         }
@@ -2682,7 +2699,8 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
           const beforeId = events().at(-1)?.id;
           const beforeLen = events().length;
           const buf = live();
-          if (buf && !reconcileLiveBuffer(buf, events(), sel()?.status)) setLive(null);
+          if (buf && (bufferStatusOf(sel()) === "stopped" || !reconcileLiveBuffer(buf, events(), sel()?.status)))
+            setLive(null);
           if (events().at(-1)?.id !== beforeId) {
             if (atBottom()) {
               pinToTail();

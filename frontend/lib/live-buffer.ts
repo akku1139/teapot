@@ -47,6 +47,39 @@ export function isLiveStatus(status: string | undefined): boolean {
 }
 
 /**
+ * Does this SNAPSHOT prove the token stream is over?
+ *
+ * `live` is a CONTROL flag (offer stop, the agent holds work) and is `true` for a compaction
+ * (`compactPhase`), a parked question (`needs_operator`) and queued prompts — none of which produces tokens.
+ * A compaction snapshot therefore kept the previous turn's streamed reasoning on screen ("compact中なのに
+ * 出力中の thinking が残ってた"). Only `running` streams, `needs_operator` is a parked question, and
+ * `ctx.compacting` is a compaction; a transient `idle`/`waiting` that still reports live is left to the
+ * 2s grace in pruneDeadLiveBuffers so a prompt send does not blank an in-flight stream.
+ */
+export function liveStreamEndedBy(snap: {
+  status?: string | undefined;
+  live?: boolean | undefined;
+  ctx?: { compacting?: unknown } | undefined;
+}): boolean {
+  if (snap.ctx?.compacting) return true;
+  if (snap.status === "needs_operator") return true;
+  const alive = snap.live ?? snap.status === "running";
+  return !alive;
+}
+
+/**
+ * The status `pruneDeadLiveBuffers` should see for an agent list entry: a compaction or a parked
+ * question is not producing tokens, so its stale buffer is dead exactly like `stopped`.
+ */
+export function bufferStatusOf(
+  agent: { status?: string | undefined; ctx?: { compacting?: unknown } | undefined } | undefined,
+): string | undefined {
+  if (!agent) return undefined;
+  if (agent.ctx?.compacting || agent.status === "needs_operator") return "stopped";
+  return agent.status;
+}
+
+/**
  * Is this agent doing (or holding) work? — asked of a SNAPSHOT, never of a bare status string.
  *
  * The server already answers it: `Agent.snapshot()` sends `live: isLive()`, decided where the flags live (`parkedByTool`, pending

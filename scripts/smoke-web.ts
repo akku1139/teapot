@@ -726,6 +726,113 @@ console.log("deep render ok: feed rows present");
 }
 
 {
+  /**
+   * Entering a session whose agent is COMPACTING must not show the previous turn's streamed thinking.
+   *
+   * Reported: "セッションを見に行ったら compact 中なのに出力中の thinking が残ってた / 移動時のスナップショット取得と
+   * タイムラインの復元にバグがありそう". The buffer was created while viewing alpha, then alpha went away; the
+   * compaction arrived while it was unselected (agent-update with live:true + ctx.compacting, plus a
+   * compaction-progress that used to return early for a non-selected agent). Switching back reconciled the buffer
+   * against status "waiting", which isLiveStatus counts as live, so the old thinking bubble was still on screen
+   * under the compaction.
+   */
+  const sock = appSocket();
+  if (!sock?.onmessage) {
+    console.error("#thinking-on-compact check: no app socket to drive");
+    process.exit(1);
+  }
+  const pickRow = (name: string) =>
+    [...w.document.querySelectorAll(".agent-item")].find((el) =>
+      new RegExp(`\\b${name}\\b`).test(el.textContent ?? "")) as HTMLElement | undefined;
+  const thinkingBubble = () => w.document.querySelector(".feed .msg.live details.reasoning");
+  const compactAgent = {
+    ...AGENT,
+    status: "waiting",
+    live: true,
+    ctx: { ...AGENT.ctx, compacting: "summarizing" },
+  };
+  const runningAgent = { ...AGENT, status: "running", live: true };
+  let agentSnapshot = runningAgent;
+  const origFetch = globalThis.fetch;
+  setGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const u = String(url).replace(/^https?:\/\/[^/]+/, "").split("?")[0]!;
+    if (u === "/api/agents")
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          agents: [agentSnapshot, { ...AGENT, id: "beta", workspace: "/tmp/other-project" }],
+        }),
+      };
+    return origFetch(url, init);
+  });
+  pickRow("alpha")?.click();
+  await waitFor("alpha timeline", () => w.location.pathname.includes("alpha-s1"), 4000);
+  await waitFor("the alpha agent snapshot after the switch", () => /stop/.test(w.document.querySelector(".runbtn")?.textContent ?? ""), 4000);
+  sock.onmessage({
+    data: JSON.stringify({ kind: "agent-update", agentId: AGENT.id, snapshot: runningAgent }),
+  });
+  await new Promise((r) => setTimeout(r, 60));
+  sock.onmessage({
+    data: JSON.stringify({
+      kind: "llm-delta",
+      agentId: AGENT.id,
+      sessionId: "alpha-s1",
+      text: "",
+      reasoning: "streamed thinking that must not survive a compaction",
+    }),
+  });
+  if (!(await waitFor("the streamed thinking bubble", () => !!thinkingBubble(), 4000))) {
+    console.error("#thinking-on-compact check: no thinking bubble to begin with — the check would be vacuous");
+    process.exit(1);
+  }
+  pickRow("beta")?.click();
+  await waitFor("beta timeline", () => w.location.pathname.includes("beta-s1"), 4000);
+  agentSnapshot = compactAgent;
+  // the compaction starts while alpha is NOT on screen
+  sock.onmessage({
+    data: JSON.stringify({ kind: "agent-update", agentId: AGENT.id, snapshot: compactAgent }),
+  });
+  sock.onmessage({
+    data: JSON.stringify({ kind: "compaction-progress", agentId: AGENT.id, phase: "summarizing" }),
+  });
+  await new Promise((r) => setTimeout(r, 80));
+  pickRow("alpha")?.click();
+  const backOnAlpha = await waitFor("alpha timeline while compacting", () => w.location.pathname.includes("alpha-s1"), 5000);
+  if (!backOnAlpha) {
+    console.error("#thinking-on-compact check: could not switch back to alpha");
+    process.exit(1);
+  }
+  const banner = await waitFor(
+    "the compaction state to restore when entering the compacting session",
+    () => !!w.document.querySelector(".divider-msg.compacting") &&
+      /compacting/i.test(w.document.querySelector(".ctxblock")?.textContent ?? ""),
+    5000,
+  );
+  if (!banner) {
+    console.error("#thinking-on-compact check: the compaction is not on screen — the scenario is not under test");
+    process.exit(1);
+  }
+  await new Promise((r) => setTimeout(r, 120));
+  if (thinkingBubble() || w.document.body.textContent?.includes("thinking…")) {
+    console.error(
+      "#thinking-on-compact REGRESSION: the session is COMPACTING but the previous turn's streamed thinking is still on screen",
+    );
+    process.exit(1);
+  }
+  setGlobal("fetch", origFetch);
+  // restore the fixture so later blocks start from a plain running agent
+  sock.onmessage({
+    data: JSON.stringify({ kind: "agent-update", agentId: AGENT.id, snapshot: { ...AGENT, status: "running", live: true } }),
+  });
+  sock.onmessage({
+    data: JSON.stringify({ kind: "compaction-progress", agentId: AGENT.id, phase: "done" }),
+  });
+  await new Promise((r) => setTimeout(r, 80));
+  console.log("deep render ok: entering a compacting session drops the previous streamed thinking (#thinking-on-compact)");
+}
+
+{
   const LIVE_AGENT = { ...AGENT, status: "running", pendingPrompts: 1 };
   const TOOL_TS = new Date(Date.now() + 5000).toISOString();
   const LIVE_EVENTS = [
