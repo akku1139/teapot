@@ -3092,13 +3092,67 @@ console.log("deep render ok: feed rows present");
      * real wheel would trigger, so asserting it here would only produce a check that cannot fail for the right reason.
      */
     /**
-     * A collapsing live bubble (thinking → tool row) shrinks the feed, which clamps `scrollTop` down exactly like a
-     * growth re-anchors it. Neither is a gesture: the follow is latched by `wheel`/`touch`/`key`/`pointerdown`
-     * (`scroll-gesture.ts`), and the geometry check now ignores any sample whose content height changed, so a shrink
-     * cannot read as "the operator scrolled up". This harness cannot drive the pin that would follow, so the rule
-     * itself is unit-tested rather than asserted here.
+     * A collapsing live bubble (thinking → tool row) shrinks the feed above the viewport and the browser lowers
+     * `scrollTop` with its anchor. Neither is a gesture — the follow is latched by `wheel`/`touchmove`/reading keys
+     * (`scroll-gesture.ts`) and the geometry check treats a shrinking height as layout unless a gesture is latched
+     * — so the shrink must keep the follow. That is asserted in the next block.
      */
     console.log("deep render ok: a 3px upward nudge is not undone by streaming content (#212)");
+  }
+
+  {
+    /**
+     * A SHRINK above the viewport (the live thinking bubble collapsing into a tool row) makes the browser lower
+     * `scrollTop` with native scroll anchoring — not the clamp, and no input event happened. The follow must survive,
+     * and the next streamed row must bring the reader back to the tail. The clamp-only classifier dropped the follow
+     * here ("thinking のライブ終了で折りたたみ → bash みたいなタイミングで外れる").
+     */
+    scrollTop = CONTENT - viewport;
+    feed.dispatchEvent(new w.Event("scroll", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 40));
+    // a small gap the browser left under the viewport while the follow is still on (no input moved it here)
+    scrollTop = CONTENT - viewport - 10;
+    const beforeShrink = scrollTop;
+    CONTENT -= 300;
+    scrollTop = beforeShrink - 300; // what the engine does to keep the visible row in place
+    feed.dispatchEvent(new w.Event("scroll", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 60));
+    const afterShrinkGap = CONTENT - viewport - scrollTop;
+    if (afterShrinkGap > 2) {
+      console.error(
+        `#scroll REGRESSION: a shrink above the viewport released the follow (gap ${afterShrinkGap}, scrollTop ` +
+          `${scrollTop}, content ${CONTENT}, viewport ${viewport}) — native anchoring was read as an upward reader scroll`,
+      );
+      process.exit(1);
+    }
+    CONTENT += 400; // streaming lands; a follower must be pinned back to the tail
+    appSocket()?.onmessage?.({
+      data: JSON.stringify({
+        kind: "event",
+        agentId: AGENT.id,
+        event: {
+          agent: AGENT.id,
+          id: "e-stream-2",
+          seq: 901,
+          ts: "2026-01-01T10:06:00Z",
+          session: AGENT.session,
+          branch: "br0",
+          parent: null,
+          type: "message",
+          data: { content: "streaming after the shrink", final: true },
+        },
+      }),
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    const gap = CONTENT - viewport - scrollTop;
+    if (gap > 8) {
+      console.error(
+        `#scroll REGRESSION: a shrink above the viewport released the follow (gap ${gap}, scrollTop ${scrollTop}, ` +
+          `content ${CONTENT}, viewport ${viewport}) — native anchoring was read as an upward reader scroll`,
+      );
+      process.exit(1);
+    }
+    console.log("deep render ok: a shrink above the viewport keeps the follow (native anchoring) (#scroll)");
   }
 
   {

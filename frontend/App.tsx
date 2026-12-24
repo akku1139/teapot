@@ -46,7 +46,7 @@ import { composerValueChanged, shouldWriteComposerValue } from "./lib/composer-i
 import {
   atTail,
   classifyScroll,
-  layoutExplainsScroll,
+  upwardMoveIsReader,
   distanceToTail,
   gapToTail,
   nextFollowing,
@@ -386,6 +386,8 @@ export default function App() {
 
   /** while now < this, a layout-classified sample may not re-enable the follow (#212) */
   let readerUntil = 0;
+  /** while now < this, a READER INPUT EVENT (wheel/touch/key) is what released the follow — not geometry */
+  let gestureUntil = 0;
   const READER_LOCK_MS = 400;
   /**
    * Re-anchor the view after the feed's content changed size above the viewport.
@@ -609,15 +611,17 @@ export default function App() {
   let detachedGestureListeners: (() => void) | null = null;
   const attachGestureLatch = (f: HTMLElement) => {
     detachedGestureListeners?.();
+    const latchInput = () => {
+      const until = performance.now() + READER_LOCK_MS;
+      readerUntil = until;
+      gestureUntil = until;
+      setFollow(false);
+    };
     const up = (e: Event) => {
       if (!wheelReleasesFollow((e as WheelEvent).deltaY)) return;
-      readerUntil = performance.now() + READER_LOCK_MS;
-      setFollow(false);
+      latchInput();
     };
-    const taken = () => {
-      readerUntil = performance.now() + READER_LOCK_MS;
-      setFollow(false);
-    };
+    const taken = () => latchInput();
     const onKey = (e: KeyboardEvent) => {
       /**
        * A key pressed while TYPING is not a reading gesture.
@@ -2351,6 +2355,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
         if (verdict === "give-up") {
           setFollow(true);
           readerUntil = 0;
+          gestureUntil = 0;
         }
         requestAnimationFrame(settleAtTail);
       };
@@ -3676,6 +3681,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
         setAtBottom(true);
         setMissed(0);
         readerUntil = 0;
+        gestureUntil = 0;
         /**
          * Arm the tail watchdog instead of pinning twice by hand.
          *
@@ -4374,6 +4380,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
           <div class="feed" ref={(el) => attachFeedObserver(el)} onScroll={(e) => {
             const el = e.currentTarget;
             const now: TailSample = { top: el.scrollTop, height: el.scrollHeight, viewport: el.clientHeight };
+            const prevHeight = lastSampleHeight;
             const cause = classifyScroll(now, ledger, lastSampleHeight, lastSampleViewport);
             /**
              * NO correction here any more — this is the gesture itself.
@@ -4430,12 +4437,15 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
              * Asking "did the box change?" is not enough in either direction: a growing feed and a 3px nudge arrive in the
              * same sample on a live session, so refusing every upward move that coincides with a layout change lets the
              * next pin undo the gesture (#212); and a shrink that clamps `scrollTop` looks like an upward move unless the
-             * clamp is what you compare against (#294).
-             *
-             * `layoutExplainsScroll` asks the answerable question — is `top` exactly where a clamp would have put it?
+             * clamp is what you compare against (#294). Native scroll anchoring lowers `scrollTop` with a shrink ABOVE
+             * the viewport without landing on the clamp, so a shrinking height is layout too unless a gesture is latched.
              */
-            const movedUp =
-              prevTop !== undefined && now.top < prevTop - 0.5 && !layoutExplainsScroll(now, prevTop);
+            const movedUp = upwardMoveIsReader({
+              now,
+              previousTop: prevTop,
+              previousHeight: prevHeight,
+              gestureActive: performance.now() < gestureUntil,
+            });
             if (movedUp) readerUntil = performance.now() + READER_LOCK_MS;
             /**
              * A reader's upward move LOCKS the follow for a moment, not just for this event.
@@ -4460,6 +4470,8 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
                 : performance.now() < readerUntil
                   ? false
                   : nextFollowing(wasFollowing, cause, now, prevTop);
+            // reaching the tail again ends any pending input-gesture latch
+            if (follow) gestureUntil = 0;
             // the scroll classifier is the third writer — route it through the same setter so the two cannot diverge
             if (follow !== wasFollowing) setFollow(follow);
             else intentFollowing = follow;

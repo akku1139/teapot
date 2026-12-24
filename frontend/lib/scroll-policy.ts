@@ -79,6 +79,38 @@ export function layoutExplainsScroll(now: Viewport, previousTop: number | undefi
   return Math.abs(now.top - Math.min(previousTop, newMax)) <= epsilon;
 }
 
+/**
+ * Was this upward `scrollTop` move the READER, or the box changing under them?
+ *
+ * `layoutExplainsScroll` only knows the clamp `min(previousTop, height - viewport)`. With native scroll anchoring
+ * (`overflow-anchor: auto`) the browser also lowers `scrollTop` when content ABOVE the visible row shrinks, keeping
+ * that row in place — a position that is not the clamp: e.g. 10px from the tail before, content above shrinks 300px,
+ * `scrollTop` drops 300 and the reader is still 10px from the tail. Clamp-only called that an upward scroll and dropped
+ * the follow ("スクロール追従が thinking のライブ終了で折りたたみ → bash みたいなタイミングで外れる").
+ *
+ * Gestures are authoritative: `readerUntil` is set by wheel-up/touchmove/PageUp, so a latched gesture wins even when
+ * the box also changed (that is #212 — a 3px upward nudge while streaming must release the follow). Without a gesture
+ * a clamp explains the move, and while the content SHRINKS any upward move is anchoring/clamp (the reader has no way
+ * to shrink it). A stable-height upward move is the reader (a scrollbar drag the gesture latch cannot see).
+ */
+export function upwardMoveIsReader(input: {
+  now: Viewport;
+  previousTop: number | undefined;
+  previousHeight?: number | undefined;
+  gestureActive: boolean;
+  epsilon?: number;
+}): boolean {
+  const eps = input.epsilon ?? 0.5;
+  const { now, previousTop, gestureActive } = input;
+  if (previousTop === undefined) return false;
+  if (!(now.top < previousTop - eps)) return false;
+  if (gestureActive) return true;
+  if (layoutExplainsScroll(now, previousTop, eps)) return false;
+  const prevHeight = input.previousHeight;
+  if (prevHeight !== undefined && now.height < prevHeight - eps) return false;
+  return true;
+}
+
 export function classifyScroll(
   now: Viewport,
   ledger: { top: number; height: number } | null,

@@ -24,9 +24,11 @@ import {
   distanceToTail,
   floorOf,
   gapToTail,
+  layoutExplainsScroll,
   nextFollowing,
   shouldPin,
   shouldShowJumpToPresent,
+  upwardMoveIsReader,
 } from "../frontend/lib/scroll-policy.ts";
 
 const vp = (top: number, height = 2000, viewport = 800) => ({ top, height, viewport });
@@ -252,4 +254,63 @@ test("a LARGE resync delta is refused, because it is a stale anchor not an unski
   assert.equal(shouldCorrect(0.4), false, "sub-pixel is rounding, which would add jitter");
   assert.equal(shouldCorrect(500), false, "the reported jump must be refused");
   assert.equal(shouldCorrect(-900), false, "and so must a large correction upward");
+});
+
+test("native scroll anchoring after a shrink is LAYOUT, not the reader (#scroll)", () => {
+  /**
+   * Reported: follow breaks "thinking のライブ終了で折りたたみ → bash みたいなタイミング".
+   *
+   * The live reasoning bubble collapses into a normal message row: content ABOVE the viewport shrinks, and with
+   * `overflow-anchor: auto` the browser lowers `scrollTop` to keep the visible row where it was. That position is
+   * NOT the clamp (`min(previousTop, height - viewport)`), so the clamp-only classifier called it an upward reader
+   * scroll and dropped the follow.
+   *
+   * Numbers from the review: 10px from the tail, content above shrinks 300px, scrollTop drops with it, still 10px
+   * from the tail.
+   */
+  const previousTop = 9190;
+  const now = vp(8890, 9700, 800);
+  assert.ok(atTail(now), "precondition: the anchor kept the reader inside the tail tolerance");
+  assert.equal(layoutExplainsScroll(now, previousTop), false, "precondition: this is NOT the clamp (8900)");
+  assert.equal(
+    upwardMoveIsReader({ now, previousTop, previousHeight: 10000, gestureActive: false }),
+    false,
+    "a shrink-driven anchoring move must not release the follow",
+  );
+});
+
+test("a latched gesture still wins over a shrink, and a 3px nudge during growth is still the reader (#212)", () => {
+  // wheel-up / touchmove sets readerUntil; the gesture is the operator's intent even if the box also changed
+  const shrunk = vp(8890, 9700, 800);
+  assert.equal(
+    upwardMoveIsReader({ now: shrunk, previousTop: 9190, previousHeight: 10000, gestureActive: true }),
+    true,
+    "a latched gesture wins over a simultaneous shrink",
+  );
+  // #212: the feed GREW while the operator nudged up 3px — the clamp cannot explain 9190 → 9187
+  const grew = vp(9187, 10400, 800);
+  assert.equal(
+    upwardMoveIsReader({ now: grew, previousTop: 9190, previousHeight: 10000, gestureActive: false }),
+    true,
+    "an upward nudge during growth must still release the follow (#212)",
+  );
+});
+
+test("a stable-height upward move is the reader (a scrollbar drag the gesture latch cannot see)", () => {
+  const parked = vp(600, 4000, 800);
+  assert.equal(
+    upwardMoveIsReader({ now: parked, previousTop: 900, previousHeight: 4000, gestureActive: false }),
+    true,
+    "with nothing shrinking above, an upward move is the reader",
+  );
+  assert.equal(
+    upwardMoveIsReader({ now: vp(640, 4000, 800), previousTop: 600, previousHeight: 4000, gestureActive: false }),
+    false,
+    "a downward move is never an upward move",
+  );
+  assert.equal(
+    upwardMoveIsReader({ now: parked, previousTop: undefined, previousHeight: 4000, gestureActive: false }),
+    false,
+    "the first sample has nothing to compare against",
+  );
 });
