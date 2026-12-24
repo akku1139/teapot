@@ -456,7 +456,7 @@ export class Agent {
      * confused.
      */
     const compacting = this.status === "waiting";
-    const blocked = this.status === "running" || compacting;
+    const blocked = !this.stopRequested && (this.status === "running" || compacting);
     return queuedAhead + (queuedAhead === 0 && blocked ? 1 : 0);
   }
   private stopRequested = false;
@@ -2172,6 +2172,7 @@ export class Agent {
 
   stop(reason = "stopped by user"): void {
     this.stopRequested = true;
+    this.compactRequested = false;
     this.parkedByTool = false;
     this.abort?.abort();
     this.toolAbort.abort();
@@ -4230,6 +4231,7 @@ export class Agent {
       phase: "summarizing",
       summarized: oldCount,
     } satisfies BusEvent);
+    let compactAbort: AbortController | undefined;
     try {
       await this.log.append("system_note", this.currentSession, this.currentBranch, {
         event: "context-compaction-started",
@@ -4241,22 +4243,37 @@ export class Agent {
       });
       try {
         if (worthSummarizing) {
-          for (let attempt = 0; attempt <= SUMMARIZE_OVERFLOW_RETRIES; attempt++) {
-            try {
-              summary = await this.summarize(
-                old,
-                (text) => {
-                  bus.emit("update", {
-                    kind: "llm-delta",
-                    agentId: this.opts.id,
-                    sessionId: this.currentSession,
-                    text: `[compact] ${text}`,
-                    reasoning: "",
-                  } satisfies BusEvent);
-                },
-                previousSummary,
-              );
-              {
+          compactAbort = new AbortController();
+          this.abort = compactAbort;
+          const interrupt = new Promise<never>((_, reject) => {
+            const failInterrupt = () =>
+              reject(Object.assign(new Error("compaction interrupted"), { name: "CompactionInterrupted" }));
+            if (compactAbort!.signal.aborted) failInterrupt();
+            else compactAbort!.signal.addEventListener("abort", failInterrupt, { once: true });
+          });
+          try {
+            for (let attempt = 0; attempt <= SUMMARIZE_OVERFLOW_RETRIES; attempt++) {
+              try {
+                summary = await Promise.race([
+                  this.summarize(
+                    old,
+                    (text) => {
+                      bus.emit("update", {
+                        kind: "llm-delta",
+                        agentId: this.opts.id,
+                        sessionId: this.currentSession,
+                        text: `[compact] ${text}`,
+                        reasoning: "",
+                      } satisfies BusEvent);
+                    },
+                    previousSummary,
+                    compactAbort.signal,
+                  ),
+                  interrupt,
+                ]);
+                if (compactAbort.signal.aborted)
+                  throw Object.assign(new Error("compaction interrupted"), { name: "CompactionInterrupted" });
+                {
                 if (!this.compactRules.length && previousSummary) {
                   this.compactRules = extractRules(previousSummary);
                 }
@@ -4276,21 +4293,25 @@ export class Agent {
                   rules: this.compactRules.map((r) => `${r.level} ${r.text}`),
                 });
               }
-              break;
-            } catch (e) {
-              const shrinkable = isContextOverflow(e) && attempt < SUMMARIZE_OVERFLOW_RETRIES;
-              if (!shrinkable) throw e;
-              const smaller = this.safeCut(Math.max(1, Math.floor(old.length * SUMMARIZE_SHRINK)));
-              if (smaller <= 0 || smaller >= old.length) throw e;
-              await this.log.append("system_note", this.currentSession, this.currentBranch, {
-                event: "compaction-summarize-overflow",
-                attempt: attempt + 1,
-                from: old.length,
-                to: smaller,
-              });
-              old = this.messages.slice(0, smaller);
-              cut = smaller;
+                break;
+              } catch (e) {
+                if (compactAbort.signal.aborted || (e as Error).name === "CompactionInterrupted") throw e;
+                const shrinkable = isContextOverflow(e) && attempt < SUMMARIZE_OVERFLOW_RETRIES;
+                if (!shrinkable) throw e;
+                const smaller = this.safeCut(Math.max(1, Math.floor(old.length * SUMMARIZE_SHRINK)));
+                if (smaller <= 0 || smaller >= old.length) throw e;
+                await this.log.append("system_note", this.currentSession, this.currentBranch, {
+                  event: "compaction-summarize-overflow",
+                  attempt: attempt + 1,
+                  from: old.length,
+                  to: smaller,
+                });
+                old = this.messages.slice(0, smaller);
+                cut = smaller;
+              }
             }
+          } finally {
+            if (this.abort === compactAbort) this.abort = null;
           }
         } else {
           await this.log.append("system_note", this.currentSession, this.currentBranch, {
@@ -4302,12 +4323,26 @@ export class Agent {
         }
         this.compactPhase = "harvesting";
         bus.emit("update", { kind: "compaction-progress", agentId: this.opts.id, phase: "harvesting" } satisfies BusEvent);
-        if (summary) await this.harvestLessons(summary);
+        if (summary && !compactAbort?.signal.aborted) await this.harvestLessons(summary);
+        if (compactAbort?.signal.aborted)
+          throw Object.assign(new Error("compaction interrupted"), { name: "CompactionInterrupted" });
       } catch (err) {
-        await this.log.append("error", this.currentSession, this.currentBranch, {
-          message: `compaction summarize failed, falling back to truncation: ${(err as Error).message}`,
-        });
-        this.consecutiveCompactFailures += 1;
+        const interrupted =
+          compactAbort?.signal.aborted === true ||
+          (err as Error).name === "CompactionInterrupted" ||
+          (err as Error).name === "AbortError";
+        if (interrupted) {
+          summary = "";
+          await this.log.append("system_note", this.currentSession, this.currentBranch, {
+            event: "context-compaction-interrupted",
+            detail: "the compaction was interrupted — settling by dropping the old prefix instead of waiting for a summary",
+          });
+        } else {
+          await this.log.append("error", this.currentSession, this.currentBranch, {
+            message: `compaction summarize failed, falling back to truncation: ${(err as Error).message}`,
+          });
+          this.consecutiveCompactFailures += 1;
+        }
       }
       if (!summary) {
         mode = "truncate";
@@ -4506,8 +4541,8 @@ export class Agent {
       this.emitSnapshotUpdate();
     } finally {
       this.compactPhase = "";
-      // only undo OUR status: a round that started meanwhile owns it now
-      if (resumeStatus && this.status === "waiting") this.setStatus("idle", "compaction finished");
+      // only undo OUR status: a round that started meanwhile owns it now; a stop is settled by stop()
+      if (resumeStatus && this.status === "waiting" && !this.stopRequested) this.setStatus("idle", "compaction finished");
       bus.emit("update", { kind: "compaction-progress", agentId: this.opts.id, phase: "done" } satisfies BusEvent);
     }
   }
@@ -4516,6 +4551,7 @@ export class Agent {
     old: ChatMessage[],
     onDelta?: (text: string) => void,
     previousSummary?: string,
+    signal?: AbortSignal,
   ): Promise<string> {
     const fn = this.opts.chatFn ?? chat;
     const prefix = this.buildMessages().slice(0, 1 + old.length);
@@ -4527,6 +4563,7 @@ export class Agent {
     // an empty completion and is retried rather than accepted as an empty summary.
     const res = await (async () => {
       for (let attempt = 1; ; attempt++) {
+        if (signal?.aborted) throw Object.assign(new Error("compaction interrupted"), { name: "CompactionInterrupted" });
         try {
           const r = await fn(
             this.requestConfig({ oneOff: true }),
@@ -4538,14 +4575,22 @@ export class Agent {
               },
             ],
             allToolSpecs(),
-            undefined,
+            signal,
             onDelta ? (s: { text: string; reasoning: string }) => onDelta(s.text) : undefined,
           );
           if (!String(r.message.content ?? "").trim()) throw new Error("LLM API error: empty completion");
           return r;
         } catch (err) {
           const name = (err as Error).name;
-          if (this.stopRequested || name === "StopRequested" || isContextOverflow(err)) throw err;
+          if (
+            signal?.aborted ||
+            name === "CompactionInterrupted" ||
+            name === "AbortError" ||
+            this.stopRequested ||
+            name === "StopRequested" ||
+            isContextOverflow(err)
+          )
+            throw err;
           // Retry only clearly transient failures (#324: empty completion / timeout / 429 / 5xx /
           // reset). A persistent error must trip the auto-compaction circuit breaker (#150)
           // rather than multiply attempts inside every pass.
@@ -4563,6 +4608,8 @@ export class Agent {
             event: "llm-retry", attempt, waitMs, where: "summarize", error: String((err as Error).message).slice(0, 300),
           });
           await this.sleepInterruptible(waitMs);
+          if (signal?.aborted)
+            throw Object.assign(new Error("compaction interrupted"), { name: "CompactionInterrupted" });
         }
       }
     })();
