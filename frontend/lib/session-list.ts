@@ -12,7 +12,7 @@ export interface SessionRow<T> {
  * Previously the list was grouped by workspace directory; a flat list ordered by recent activity
  * puts the session the operator is most likely to open back at the top.
  */
-export function sortSessionRows<T extends { id: string; parent?: string }>(args: {
+export function sortSessionRows<T extends { id: string; parent?: string | undefined }>(args: {
   agents: readonly T[];
   pinned: ReadonlySet<string>;
   lastEventOf: (id: string) => number;
