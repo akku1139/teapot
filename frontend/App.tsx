@@ -3325,9 +3325,14 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
   onSettled(() => {
     const onLightboxKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && lightboxSrc()) closeLightbox();
+      else if (e.key === "Escape" && menuFor()) setMenuFor(null);
     };
     window.addEventListener("keydown", onLightboxKey);
     onCleanup(() => window.removeEventListener("keydown", onLightboxKey));
+    // a session row menu left open after a click anywhere else is stale UI
+    const onMenuOutside = () => setMenuFor(null);
+    window.addEventListener("click", onMenuOutside);
+    onCleanup(() => window.removeEventListener("click", onMenuOutside));
     loadCfg();
     refreshAgents().then(async () => {
       await refreshSessionIndex();
