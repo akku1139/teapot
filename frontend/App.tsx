@@ -4996,6 +4996,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
                 setGoalViewMode(!goalViewMode());
               }}
             />
+            <Show when={!goalViewMode()}>
             <label
               class="muted"
               style="display:flex;align-items:center;gap:4px;font-size:11.5px;white-space:nowrap;cursor:pointer"
@@ -5005,6 +5006,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
               notify agent
             </label>
             <button type="button" class="primarybtn" onClick={(e) => void setGoal(e)}>✓ save goal</button>
+            </Show>
           </div>
           <Show when={sel()!.goal.audit}>
             {(a) => (
@@ -5050,6 +5052,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
               title={todoViewMode() ? "edit markdown" : "rendered checklist"}
               onClick={() => setTodoViewMode(!todoViewMode())}
             />
+            <Show when={!todoViewMode()}>
             <label
               class="muted"
               style="display:flex;align-items:center;gap:4px;font-size:11.5px;white-space:nowrap;cursor:pointer"
@@ -5061,6 +5064,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
               onClick={saveTodo}
               class="okbtn"
             >✓ save todo</button>
+            </Show>
           </div>
 
           <h3 title="latest report_progress snapshot. The harness asks for one after real activity (time AND output gates); errors show under ⚠ problems">📈 progress</h3>

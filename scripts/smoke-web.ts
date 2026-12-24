@@ -3442,6 +3442,14 @@ console.log("deep render ok: feed rows present");
   if (!saveBtn) { console.error("#30: no 'save todo' button"); process.exit(1); }
   saveBtn.click();
   await new Promise((r) => setTimeout(r, 120));
+  if ([...w.document.querySelectorAll("button")].some((b) => (b.textContent ?? "").includes("save todo"))) {
+    console.error("#244 REGRESSION: 'save todo' is still shown in view mode alongside the edit toggle");
+    process.exit(1);
+  }
+  if (w.document.getElementById("todo-notify")) {
+    console.error("#244 REGRESSION: the tasks notify checkbox is shown in view mode");
+    process.exit(1);
+  }
 
   if (!w.document.getElementById("todo-input")) {
     const toggle = [...w.document.querySelectorAll("button")].find((b) =>
@@ -3460,6 +3468,14 @@ console.log("deep render ok: feed rows present");
     process.exit(1);
   }
   box = boxAfterSave;
+  if (!w.document.getElementById("todo-notify")) {
+    console.error("#244 REGRESSION: the tasks edit mode has no notify checkbox");
+    process.exit(1);
+  }
+  if (![...w.document.querySelectorAll("button")].some((b) => (b.textContent ?? "").includes("save todo"))) {
+    console.error("#244 REGRESSION: the tasks edit mode has no save button");
+    process.exit(1);
+  }
 
   const TYPED = "- half-typed task that must survive";
   box.focus();
@@ -4508,6 +4524,14 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
     console.error(`#goal-pane REGRESSION: the rendered goal is missing (${JSON.stringify(preview)})`);
     process.exit(1);
   }
+  if ([...w.document.querySelectorAll("button")].some((b) => (b.textContent ?? "").includes("save goal"))) {
+    console.error("#244 REGRESSION: 'save goal' is shown in view mode alongside the edit toggle");
+    process.exit(1);
+  }
+  if ([...w.document.querySelectorAll("label")].some((l) => (l.getAttribute("title") ?? "").includes("new goal"))) {
+    console.error("#244 REGRESSION: the goal notify checkbox is shown in view mode");
+    process.exit(1);
+  }
   const toggle = [...w.document.querySelectorAll("button")].find((b) =>
     /edit the goal/i.test(b.getAttribute("title") ?? ""),
   ) as HTMLElement | undefined;
@@ -4519,6 +4543,14 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
   for (let i = 0; i < 20; i++) await new Promise((r) => requestAnimationFrame(() => r(null)));
   if (!w.document.querySelector("#goal-input") || !w.document.querySelector("#goal-verify-input")) {
     console.error("#goal-pane REGRESSION: edit mode must show the goal AND the verification contract");
+    process.exit(1);
+  }
+  if (![...w.document.querySelectorAll("button")].some((b) => (b.textContent ?? "").includes("save goal"))) {
+    console.error("#244 REGRESSION: the goal edit mode has no save button");
+    process.exit(1);
+  }
+  if (![...w.document.querySelectorAll("label")].some((l) => (l.getAttribute("title") ?? "").includes("new goal"))) {
+    console.error("#244 REGRESSION: the goal edit mode has no notify checkbox");
     process.exit(1);
   }
   console.log("deep render ok: the goal mirrors the tasks pane and auto-continue sits in the header (#goal-pane)");
