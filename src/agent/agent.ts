@@ -488,6 +488,8 @@ export class Agent {
   private lastReasoning = "";
   /** how many times this stale round has been answered — bounded so the answer cannot become the loop */
   private contextClaimNudges = 0;
+  /** the same bound for "I ran out of ideas" — a separate question from the false window claim */
+  private ownLimitNudges = 0;
   /** #200: a finish(false) that names no blocker is questioned once, never twice */
   private blockerAsks = 0;
   /**
@@ -512,14 +514,35 @@ export class Agent {
    * `mediapad-t5-root-attempt-2-2601e254` (#200 is the same event seen as a stopping habit).
    */
   /**
-   * The answer to "I have run out of context".
-   *
-   * ONE answer for both things that get said this way: the (false) claim that the window is full, and the real
-   * stuck-in-my-own-reasoning case. They are hard to tell apart from the text — "どっちのパターンでも同じようなこと
-   * 喋るから混同してる可能性もある" — so the answer does not try: it states the MEASURED window and asks for a new
-   * perspective, which is the useful half of both.
+   * The answer to a stop claim, by kind: a false window claim gets the measured numbers and a fresh perspective;
+   * "I ran out of my own ideas" is a real state and is told to hand the stuck question to the operator
+   * (ask_operator) or change angle — continuing the same attempt would only spin.
    */
-  private contextClaimAnswer(where: "stop" | "finish"): string {
+  private claimKindIn(text: string, reasoning: string): "window" | "own-limit" | null {
+    if (claimsContextLimit(text) || claimsContextLimit(reasoning)) return "window";
+    if (claimsOwnLimit(text) || claimsOwnLimit(reasoning)) return "own-limit";
+    return null;
+  }
+
+  private contextClaimAnswer(where: "stop" | "finish", kind: "window" | "own-limit"): string {
+    if (kind === "own-limit") {
+      const head =
+        where === "finish"
+          ? "That finish() was refused: it blames your own reasoning, which is not a blocker the operator can act on."
+          : "You stopped, saying you have run out of ideas or reached your own reasoning limit.";
+      return (
+        `${this.timeAnchor()}\n${head} That is a real state, but the numbers above are MEASURED and compaction ` +
+        `is automatic — the window is not what stopped you, and repeating the same attempt would only spin. ` +
+        `Hand the stuck question over instead:\n` +
+        `1. Name the exact question you cannot answer ("I cannot tell whether X, because Y") and call ask_operator with ` +
+        `it — that parks this agent for the operator with your question.\n` +
+        `2. Or change the perspective: write down what you have LEARNED (add_memory) and what is LEFT (set_todo), ` +
+        `list what you have already ruled out, and choose the SMALLEST next step that produces evidence — one ` +
+        `experiment, not a longer version of the same attempt.\n` +
+        `If this is a FALSE POSITIVE (you were quoting the phrase), say so and carry on. finish(goalComplete=false) ` +
+        `only with a blocker the operator can act on.`
+      );
+    }
     const head =
       where === "finish"
         ? "That finish() was refused: it gives the context window as the blocker, and the window is not yours to run out of."
@@ -2364,28 +2387,30 @@ export class Agent {
          * spin.
          */
         /**
-         * Either claim — "the window is full" (false, and corrected with numbers) or "I cannot see the next
-         * step" (real, and answered with a new perspective) — takes the same route. They are too similar in the
-         * text to separate safely, and the one answer covers both.
+         * Two different claims: "the window is full" is false and gets the measured numbers; "I cannot see the
+         * next step" is real and gets the hand-off (ask_operator) or a change of angle. Each has its own
+         * counter so one kind cannot spend the other's bound.
          */
-        const windowClaim =
-          claimsContextLimit(this.lastAssistantText) ||
-          claimsContextLimit(this.lastReasoning) ||
-          claimsOwnLimit(this.lastAssistantText) ||
-          claimsOwnLimit(this.lastReasoning);
+        const claim = this.claimKindIn(this.lastAssistantText, this.lastReasoning);
         if (
-          this.contextClaimNudges < 2 &&
+          claim &&
           !this.awaitingUser &&
-          windowClaim
+          (claim === "window" ? this.contextClaimNudges : this.ownLimitNudges) < 2
         ) {
-          this.contextClaimNudges += 1;
+          if (claim === "window") this.contextClaimNudges += 1;
+          else this.ownLimitNudges += 1;
+          const attempt = claim === "window" ? this.contextClaimNudges : this.ownLimitNudges;
           await this.log.append("system_note", this.currentSession, this.currentBranch, {
             event: "context-claim-answered",
-            attempt: this.contextClaimNudges,
+            attempt,
             via: "stop",
-            detail: "the agent stopped blaming its remaining capacity — answered with the measured window plus a fresh-perspective instruction; auto-compaction handles the window on its own",
+            kind: claim,
+            detail:
+              claim === "window"
+                ? "the agent stopped blaming its remaining capacity — answered with the measured window plus a fresh-perspective instruction; auto-compaction handles the window on its own"
+                : "the agent stopped saying it ran out of its own ideas — answered with the measured window and told to hand the stuck question to the operator or change angle",
           });
-          const msg = this.contextClaimAnswer("stop");
+          const msg = this.contextClaimAnswer("stop", claim);
           await this.log.append("prompt", this.currentSession, this.currentBranch, {
             source: "harness",
             text: msg,
@@ -2536,23 +2561,27 @@ export class Agent {
        * Handling only the prose path would have missed every real occurrence.
        */
       const fin = safeParse(call.function.arguments);
+      const finishClaim = this.claimKindIn(String(fin.summary ?? ""), this.lastReasoning);
       if (
         fin.goalComplete !== true &&
         !this.awaitingUser &&
-        this.contextClaimNudges < 2 &&
-        (claimsContextLimit(String(fin.summary ?? "")) ||
-          claimsContextLimit(this.lastReasoning) ||
-          claimsOwnLimit(String(fin.summary ?? "")) ||
-          claimsOwnLimit(this.lastReasoning))
+        finishClaim &&
+        (finishClaim === "window" ? this.contextClaimNudges : this.ownLimitNudges) < 2
       ) {
-        this.contextClaimNudges += 1;
+        if (finishClaim === "window") this.contextClaimNudges += 1;
+        else this.ownLimitNudges += 1;
+        const attempt = finishClaim === "window" ? this.contextClaimNudges : this.ownLimitNudges;
         await this.log.append("system_note", this.currentSession, this.currentBranch, {
           event: "context-claim-answered",
-          attempt: this.contextClaimNudges,
+          attempt,
           via: "finish",
-          detail: "a finish(goalComplete=false) blamed the context window — refused and told to continue; auto-compaction handles the window on its own",
+          kind: finishClaim,
+          detail:
+            finishClaim === "window"
+              ? "a finish(goalComplete=false) blamed the context window — refused and told to continue; auto-compaction handles the window on its own"
+              : "a finish(goalComplete=false) blamed the agent's own reasoning — refused and told to hand the stuck question to the operator or change angle",
         });
-        const msg = this.contextClaimAnswer("finish");
+        const msg = this.contextClaimAnswer("finish", finishClaim);
         /**
          * Answer the tool call FIRST — in the log as well as in memory.
          *
@@ -2560,7 +2589,12 @@ export class Agent {
          * result produced a history a provider rejects: "tool message not directly after its assistant turn"
          * (#50, measured on the restored-session test).
          */
-        await this.answerMeta(call, "(finish refused: the context window is the harness's to manage)");
+        await this.answerMeta(
+          call,
+          finishClaim === "window"
+            ? "(finish refused: the context window is the harness's to manage)"
+            : "(finish refused: hand the stuck question to the operator with ask_operator, or change angle)",
+        );
         await this.log.append("prompt", this.currentSession, this.currentBranch, { source: "harness", text: msg });
         this.messages.push({ role: "user", content: msg });
         return "next";
@@ -3142,6 +3176,7 @@ export class Agent {
         content: isPlaceholder ? "" : (m.content ?? ""),
         toolCalls: m.tool_calls?.map((c) => ({ id: c.id, name: c.function.name })),
         reasoning: res.reasoning,
+        ...(res.finishReason ? { finishReason: res.finishReason } : {}),
       });
       this.lastAssistantText = isPlaceholder ? "" : (m.content ?? "");
       this.lastReasoning = res.reasoning ?? "";
@@ -3155,6 +3190,7 @@ export class Agent {
       if (m.tool_calls?.some((c) => !NON_WORK_TOOLS.has(c.function.name))) {
         this.workedThisRound = true;
         this.contextClaimNudges = 0;
+        this.ownLimitNudges = 0;
         this.blockerAsks = 0;
         this.attemptAsks = 0;
         this.reportedNudges = 0;

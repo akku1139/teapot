@@ -267,13 +267,11 @@ test("a claim that lives only in the REASONING is caught too (#201)", async () =
   });
 });
 
-test("being stuck takes the SAME route as a full window — one answer covers both (#201)", async () => {
+test("being stuck is answered as its own kind and told to hand the question over (#201/#329)", async () => {
   /**
-   * "どっちのパターンでも同じようなこと喋るから混同してる可能性もある / どっちのパターンでもコンテキストウィンドウの
-   * 残りと、新しい視点の指示を出せばいいかなって感じ / 誤検出しそうだし".
-   *
-   * So the answer deliberately does not try to tell the two apart: it states the MEASURED window and asks for a
-   * new perspective, which is the useful half of both.
+   * A false window claim gets the measured numbers; "I ran out of my own ideas" is a REAL state, so the answer
+   * hands the stuck question over (ask_operator) or asks for a new angle instead of telling it the window is
+   * fine and to keep going — continuing the same attempt would only spin.
    */
   await useTempDirs(["ctx201g-", "ctx201h-"], async ([ws, sd]) => {
     let calls = 0;
@@ -320,16 +318,23 @@ test("being stuck takes the SAME route as a full window — one answer covers bo
       }
       assert.ok(
         events.some((e) => e.type === "system_note" && dataOf(e).event === "context-claim-answered"),
-        "a 'cannot see the next step' stop is answered by the same route",
+        "a 'cannot see the next step' stop is answered",
       );
+      const noted = events.find((e) => e.type === "system_note" && dataOf(e).event === "context-claim-answered");
+      assert.equal(noted && dataOf(noted).kind, "own-limit", "the log must say WHICH claim was answered");
       const said = events
         .filter((e) => e.type === "prompt" && dataOf(e).source === "harness")
         .map((e) => String(dataOf(e).text ?? ""))
         .join("\n");
       assert.match(said, /context \d+% used \(/, "the answer states how much window is left");
-      assert.match(said, /Change the perspective/i, "and asks for a new perspective");
+      assert.match(said, /change the perspective/i, "and asks for a new angle");
       // the tool was renamed to `ask_operator` (models say "operator"); the old name still dispatches
       assert.match(said, /ask_operator/, "with a way to hand the question over");
+      assert.doesNotMatch(
+        said,
+        /giving the context window as the reason/,
+        "a stuck-in-my-reasoning stop must not be told it blamed the context window",
+      );
     } finally {
       await a.dispose();
     }
@@ -451,6 +456,123 @@ test("finish(false) that NAMES a blocker but tried nothing is questioned (#250)"
       // and the ask is BOUNDED: a second identical finish is accepted rather than trapping the agent
       const asked = events.filter((e) => e.type === "system_note" && dataOf(e).event === "finish-blocker-not-attempted");
       assert.equal(asked.length, 1, `the question must be asked once, got ${asked.length}`);
+    } finally {
+      await a.dispose();
+    }
+  });
+});
+
+test("window and own-limit claims have separate counters, each capped at 2 (#329)", async () => {
+  await useTempDirs(["ctx329a-", "ctx329b-"], async ([ws, sd]) => {
+    let calls = 0;
+    const stop = (content: string) => ({ message: { role: "assistant" as const, content } });
+    const a = new Agent({
+      id: "t",
+      workspace: ws!,
+      sessionDir: sd!,
+      llm: { baseUrl: "http://x", apiKey: "k", model: "m" } as never,
+      chatFn: async () => {
+        calls += 1;
+        if (calls === 1) return stop("コンテキスト上限のため停止します。");
+        if (calls <= 4) return stop("I have reached the limits of my reasoning. これ以上は思いつきません。");
+        return {
+          message: {
+            role: "assistant" as const,
+            content: "",
+            tool_calls: [
+              { id: "c1", type: "function" as const, function: { name: "finish", arguments: '{"goalComplete":true,"summary":"done"}' } },
+            ],
+          },
+        };
+      },
+      autoContinue: true,
+      continueDelayMs: 5,
+      maxConsecutiveIdleRounds: 10,
+    } as never) as InstanceType<typeof Agent>;
+    await a.init();
+    await a.setGoal("keep going");
+    a.enqueuePrompt("go", "user");
+    a.start("t");
+    try {
+      const deadline = Date.now() + 15_000;
+      let events: Awaited<ReturnType<typeof readEvents>> = [];
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 25));
+        events = await readEvents(`${sd}/chat.jsonl`);
+        if (calls >= 5) break;
+      }
+      const answers = events
+        .filter((e) => e.type === "system_note" && dataOf(e).event === "context-claim-answered")
+        .map((e) => ({ kind: dataOf(e).kind, attempt: dataOf(e).attempt }));
+      assert.deepEqual(
+        answers,
+        [
+          { kind: "window", attempt: 1 },
+          { kind: "own-limit", attempt: 1 },
+          { kind: "own-limit", attempt: 2 },
+        ],
+        "each kind has its own bound, so one cannot spend the other's",
+      );
+      assert.ok(calls >= 5, `the 4th own-limit stop is past the cap and must fall through to the idle nudge, not loop forever (calls: ${calls})`);
+    } finally {
+      await a.dispose();
+    }
+  });
+});
+
+test("a finish(false) blaming the agent's own reasoning is refused with the hand-off answer, and finishReason is logged (#329)", async () => {
+  await useTempDirs(["ctx329c-", "ctx329d-"], async ([ws, sd]) => {
+    let calls = 0;
+    const a = new Agent({
+      id: "t",
+      workspace: ws!,
+      sessionDir: sd!,
+      llm: { baseUrl: "http://x", apiKey: "k", model: "m" } as never,
+      chatFn: async () => {
+        calls += 1;
+        const args =
+          calls === 1
+            ? { goalComplete: false, summary: "自分の推論の限界に達しました。これ以上は思いつきません。" }
+            : { goalComplete: true, summary: "done" };
+        return {
+          message: {
+            role: "assistant" as const,
+            content: "",
+            tool_calls: [
+              { id: `c${calls}`, type: "function" as const, function: { name: "finish", arguments: JSON.stringify(args) } },
+            ],
+          },
+          finishReason: calls === 1 ? "length" : "stop",
+        };
+      },
+      autoContinue: true,
+      continueDelayMs: 5,
+    } as never) as InstanceType<typeof Agent>;
+    await a.init();
+    await a.setGoal("keep going");
+    a.enqueuePrompt("go", "user");
+    a.start("t");
+    try {
+      const deadline = Date.now() + 15_000;
+      let events: Awaited<ReturnType<typeof readEvents>> = [];
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 25));
+        events = await readEvents(`${sd}/chat.jsonl`);
+        if (calls >= 2 && events.some((e) => e.type === "system_note" && dataOf(e).event === "context-claim-answered")) break;
+      }
+      const note = events.find((e) => e.type === "system_note" && dataOf(e).event === "context-claim-answered");
+      assert.ok(note, "the own-reasoning finish must be refused and answered");
+      assert.equal(dataOf(note).kind, "own-limit");
+      assert.equal(dataOf(note).via, "finish");
+      assert.equal(dataOf(note).attempt, 1);
+      const said = events
+        .filter((e) => e.type === "prompt" && dataOf(e).source === "harness")
+        .map((e) => String(dataOf(e).text ?? ""))
+        .join("\n");
+      assert.match(said, /ask_operator/, "the answer must point at the hand-off tool");
+      assert.match(said, /hand the stuck question over/i);
+      const reasons = events.filter((e) => e.type === "message" && dataOf(e).finishReason === "length");
+      assert.ok(reasons.length >= 1, "the provider finish reason must be recorded on the assistant message event");
     } finally {
       await a.dispose();
     }

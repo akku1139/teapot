@@ -605,3 +605,38 @@ test("the non-JSON bodies that used to throw a bare SyntaxError are diagnosed (#
     );
   }
 });
+
+test("the provider finish_reason reaches the caller for chat and chatStream (#329)", async () => {
+  const run = async (streaming: boolean, finish: string): Promise<string | undefined> => {
+    const server = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        if (streaming) {
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.write(
+            `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "hi" }, finish_reason: finish }] })}\n\n`,
+          );
+          res.write("data: [DONE]\n\n");
+          res.end();
+          return;
+        }
+        json(res, 200, {
+          choices: [{ index: 0, message: { role: "assistant", content: "hi" }, finish_reason: finish }],
+        });
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as { port: number }).port;
+    try {
+      const url = `http://127.0.0.1:${port}/v1`;
+      const r = streaming ? await chatStream(cfg(url), MSGS, []) : await chat(cfg(url), MSGS, []);
+      return r.finishReason;
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  };
+  assert.equal(await run(false, "length"), "length", "non-streaming chat must report the provider's finish_reason");
+  assert.equal(await run(true, "length"), "length", "streaming chat must report it too");
+  assert.equal(await run(true, "stop"), "stop");
+});

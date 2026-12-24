@@ -53,6 +53,7 @@ export interface LlmConfig {
 export interface LlmResult {
   message: ChatMessage;
   reasoning?: string | undefined;
+  finishReason?: string | undefined;
   usage?: {
     inputTokens?: number | undefined;
     outputTokens?: number | undefined;
@@ -494,6 +495,7 @@ export async function chat(
     return {
       message,
       reasoning,
+      ...(finishReason ? { finishReason } : {}),
       usage: res.usage
         ? {
             inputTokens: res.usage.prompt_tokens,
@@ -614,7 +616,7 @@ export async function chatStream(
       e.emptyStream = true;
       throw e;
     }
-    return { message, reasoning: reasoning || undefined, usage };
+    return { message, reasoning: reasoning || undefined, usage, ...(finishReason ? { finishReason } : {}) };
   } catch (err) {
     const status = (err as { status?: unknown })?.status;
     if (!signal?.aborted && isEffortUnsupported(err) && effortForRequest(cfg).reasoning_effort) {
