@@ -99,7 +99,12 @@ test("a running BACKGROUND shell makes the agent live — the UI must offer stop
     const probe = path.join(ws!, "never-touched.txt");
     const agent = await startBgAgent(ws!, sd!, probe);
     try {
-      // precondition: the job really is running, or this test is vacuous
+      // precondition: wait for the round that started the job to END (calls >= 2 counts the
+      // moment the second chatFn call STARTS, so under load the status is still "running" then)
+      await waitFor(() => agent.status === "idle", {
+        what: "the round that started the bg job ENDS, leaving status idle (#158)",
+        timeoutMs: 10_000,
+      });
       assert.equal(
         agent.status,
         "idle",
