@@ -202,3 +202,18 @@ test("ask_operator is the advertised name, and ask_user still dispatches", async
   assert.ok(advertised.includes("ask_operator"), `ask_operator must be advertised (got ${advertised.join(", ")})`);
   assert.equal(advertised.includes("ask_user"), false, "the pre-rename name must not be advertised");
 });
+
+test("the finish spec states the goalComplete=false condition (#250)", () => {
+  const finish = metaToolSpecs().find((s) => s.function.name === "finish");
+  assert.ok(finish, "finish must be advertised");
+  const d = String(finish!.function.description);
+  assert.match(d, /goalComplete=false/, "the spec must say when a non-completion finish is allowed");
+  assert.match(d, /tried the alternatives/, "it must require an attempted workaround, not just a blocked state");
+  assert.match(d, /not accepted/, "and say that a bare 'I am blocked' does not end the round");
+  const p = finish!.function.parameters as { properties?: Record<string, { description?: string }> };
+  assert.match(
+    String(p.properties?.goalComplete?.description ?? ""),
+    /alternatives/,
+    "the parameter explains the same condition",
+  );
+});

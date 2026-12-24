@@ -18,12 +18,17 @@ export const META_TOOLS = [
         function: {
           name: "finish",
           description:
-            "End the current round. Call with goalComplete=true only when the current goal (shown in your prompt) is fully achieved.",
+            "End the current round. Call with goalComplete=true only when the current goal (shown in your prompt) is fully achieved. " +
+            "Call with goalComplete=false ONLY when you have tried the alternatives and none of them can work; name each attempt and why it failed. " +
+            "'I am blocked' without an attempted solution is not accepted and the round continues.",
           parameters: {
             type: "object",
             properties: {
-              goalComplete: { type: "boolean" },
-              summary: { type: "string" },
+              goalComplete: {
+                type: "boolean",
+                description: "true only when the goal is fully achieved; false only after alternatives were tried and none can work",
+              },
+              summary: { type: "string", description: "what was done, or for false: each attempt and why it failed" },
             },
           },
         },
