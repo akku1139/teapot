@@ -35,7 +35,7 @@ import { deltaBelongsToTimeline, eventBelongsOnTimeline, timelineIsLive } from "
 import { retintTerminal, themeColors } from "./lib/terminal-theme";
 import { terminalOptions } from "./lib/terminal-options";
 import { compactHint, type CompactAnswer } from "./lib/compact-answer";
-import { mergeBgJobs } from "./lib/bg-jobs-merge";
+import { bgJobTails, mergeBgJobs } from "./lib/bg-jobs-merge";
 import { inputForPty } from "./lib/term-input";
 import { arrivesRead } from "./lib/notif-read";
 import { connLiveNow, connTitleNow, refreshNetwork, setSocketUp, wakeNeedsBanner, watchNetwork } from "./lib/conn";
@@ -2795,12 +2795,16 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
    */
   type BgJobRow = BgJob & { owner?: string; bytes?: number };
   const [bgJobs, setBgJobs] = createSignal<BgJobRow[]>([]);
+  const [bgTails, setBgTails] = createSignal<Map<string, string>>(new Map());
   const [showBg, setShowBg] = createSignal(false);
   const refreshBg = async () => {
     const id = selected();
     if (!id) return;
     const r = (await api(`/api/agents/${encodeURIComponent(id)}/bg-jobs`).catch(() => null)) as { jobs?: BgJobRow[] } | null;
-    if (r?.jobs) setBgJobs(r.jobs);
+    if (r?.jobs) {
+      setBgJobs((prev) => mergeBgJobs(prev, r.jobs!) as BgJobRow[]);
+      setBgTails(bgJobTails(r.jobs));
+    }
   };
   /**
    * The jobs come with the agent snapshot over the WebSocket (#290).
@@ -2818,6 +2822,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
        * item identity, so writing the fresh array straight in would dispose and recreate every card.
        */
       setBgJobs((prev) => mergeBgJobs(prev, jobs) as BgJobRow[]);
+      setBgTails(bgJobTails(jobs));
     },
   );
 
@@ -4283,7 +4288,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
               <IconBtn icon="▤" title="toggle details panel (d)" active={showRight()} onClick={toggleRight} />
             </span>
             {}
-            <BgJobsPanel open={showBg()} jobs={bgJobs()} onClose={() => setShowBg(false)} onKill={killBgJob} />
+            <BgJobsPanel open={showBg()} jobs={bgJobs()} tailOf={(id) => bgTails().get(id)} onClose={() => setShowBg(false)} onKill={killBgJob} />
           </header>
 
           <div class="feed" ref={(el) => attachFeedObserver(el)} onScroll={(e) => {

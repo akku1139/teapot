@@ -28,6 +28,7 @@ export type BgJob = {
 export function BgJobsPanel(props: {
   open: boolean;
   jobs: readonly BgJob[];
+  tailOf?: ((id: string) => string | undefined) | undefined;
   onClose: () => void;
   onKill: (job: BgJob) => void | Promise<void>;
 }) {
@@ -51,7 +52,9 @@ export function BgJobsPanel(props: {
           fallback={<div class="muted bgjobs-empty">no background jobs for this agent</div>}
         >
           <For each={props.jobs}>
-            {(j) => (
+            {(j) => {
+              const tail = () => (props.tailOf ? (props.tailOf(j.id) ?? "") : j.tail);
+              return (
               <div class="bgjob">
                 <div class="bgjob-line">
                   <span class={"bgjob-dot " + (j.running ? "running" : "done")} title={j.running ? "running" : "finished"} />
@@ -78,7 +81,7 @@ export function BgJobsPanel(props: {
                   >{j.detached ? "forget" : j.running ? "kill" : "clear"}</button>
                 </div>
                 <Show
-                  when={j.tail.trim()}
+                  when={tail().trim()}
                   fallback={
                     <Show when={j.detached}>
                       <div class="muted bgjob-detached">
@@ -88,10 +91,11 @@ export function BgJobsPanel(props: {
                     </Show>
                   }
                 >
-                  <pre class="mono bgjob-tail">{j.tail}</pre>
+                  <pre class="mono bgjob-tail">{tail()}</pre>
                 </Show>
               </div>
-            )}
+              );
+            }}
           </For>
         </Show>
       </div>

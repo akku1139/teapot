@@ -4261,8 +4261,9 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
      * (`test/ticker.test.ts`), where the only thing that can advance it is the interval.
      */
 
-    // the TAIL must follow a pushed snapshot: this is the half the removed poll used to provide
+    // the TAIL must follow a pushed snapshot, without re-creating the row (#290)
     const tailBefore = (w.document.querySelector(".bgjobs-pop .bgjob-tail") as HTMLElement | null)?.textContent ?? "";
+    const rowBefore = w.document.querySelector(".bgjobs-pop .bgjob");
     pushJobs("first line\nsecond line");
     const tailGrew = await waitFor(
       "the tail to follow a pushed snapshot",
@@ -4271,6 +4272,10 @@ console.log("deep render ok: the compaction banner lives inside the feed (#108)"
     );
     if (!tailGrew) {
       console.error("#bgjobs REGRESSION: a pushed snapshot did not update the tail (#290)");
+      process.exit(1);
+    }
+    if (w.document.querySelector(".bgjobs-pop .bgjob") !== rowBefore) {
+      console.error("#bgjobs REGRESSION: a tail-only snapshot re-created the job row — the panel re-renders on every output chunk (#290)");
       process.exit(1);
     }
   }
