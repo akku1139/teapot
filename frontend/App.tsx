@@ -80,6 +80,7 @@ import { IconBtn, Modal } from "./components/chrome";
 import { ThinkingTimer } from "./components/code";
 import { THEMES } from "./lib/themes-presets";
 import { relTime } from "./lib/format";
+import { pathBasename, prettyHomePath } from "./lib/pretty-path";
 import { api, wsTokenQuery } from "./lib/api";
 import { bindFileWatchSocket, dispatchFilesChanged } from "./lib/workspace-events";
 import { TodoEditor } from "./components/settings-parts";
@@ -146,6 +147,7 @@ interface FeConfig {
   providers: Record<string, ProviderLike>;
   defaultProvider?: string;
   needsSetup?: boolean;
+  homeDir?: string;
   [k: string]: unknown;
 }
 interface Agent {
@@ -301,6 +303,7 @@ export default function App() {
     }
   };
   const [cfg, setCfg] = createSignal<FeConfig>({ providers: {} });
+  const prettyPath = (p: string | null | undefined) => prettyHomePath(p, cfg()?.homeDir ?? "");
   const [showNew, setShowNew] = createSignal(false);
 
   /**
@@ -4151,7 +4154,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
                               ? `sub-agent of @${a()!.parent} — "${named}"`
                               : `sub-agent of @${a()!.parent}`;
                           })()
-                        : `${agentLabelWithId({ id, sessionTitle: a()?.sessionTitle ?? sessionTitles().get(a()?.session ?? "") })} · ${a()?.workspace ?? ""}`
+                        : `${agentLabelWithId({ id, sessionTitle: a()?.sessionTitle ?? sessionTitles().get(a()?.session ?? "") })} · ${prettyPath(a()?.workspace)}`
                     }
                   >
                     <Show when={agents().some((x) => x.parent === id)} fallback={<span class="caret-spacer" />}>
@@ -4205,7 +4208,10 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
                         >⋯</button>
                       </div>
                       <Show when={!a()?.parent}>
-                        <div class="agent-dir" title={`${a()?.workspace ?? ""} - session ${a()?.session ?? ""}`}>{a()?.workspace ?? ""}</div>
+                        <div
+                          class="agent-dir"
+                          title={`${prettyPath(a()?.workspace)} - session ${a()?.session ?? ""}`}
+                        >{pathBasename(a()?.workspace)}</div>
                       </Show>
                     </div>
                     <Show when={menuFor() === id}>

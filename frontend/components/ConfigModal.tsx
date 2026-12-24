@@ -6,6 +6,7 @@ import { bgSrc, bgSrcSet } from "../lib/bg-srcset";
 import { flashHint } from "../lib/flash";
 import { oauthStateFrom, type OAuthStateLike } from "../lib/mcp-oauth-key";
 import { relTime } from "../lib/format";
+import { prettyHomePath } from "../lib/pretty-path";
 import { renderMarkdownCached } from "../lib/markdown";
 import { PROVIDER_PRESETS } from "../lib/provider-presets";
 import { slotForSelection } from "../lib/theme-slots";
@@ -332,6 +333,7 @@ type TaskRow = { id?: string; agent?: string; prompt?: string; schedule?: string
 type McpState = { name?: string; authorized?: boolean; required?: boolean; lastError?: string; status?: string; tools?: unknown[]; [k: string]: unknown };
 type McpOAuthStatus = OAuthStateLike & { error?: string; lastError?: string; flow?: { phase: string; url?: string; message?: string } };
 interface CfgShape {
+  homeDir?: string;
   providers?: Record<string, unknown>;
   defaultProvider?: string;
   agents?: { id?: string; workspace?: string; parent?: string }[];
@@ -388,6 +390,7 @@ export function ConfigModal(props: {
     preview: (id: string | null) => void;
   };
 }) {
+  const prettyWs = (p: string | undefined) => prettyHomePath(p, props.cfg.homeDir);
   type PRow = { name: string; baseUrl: string; apiKeys: string[]; model: string };
   const rowOf = (name: string, v: Record<string, unknown>): PRow => {
     const apiKeys = v.apiKeys;
@@ -1533,7 +1536,7 @@ export function ConfigModal(props: {
                         : ""}
                       {a.archivedAt ? ` · archived ${relTime(new Date(a.archivedAt).toISOString())}` : ""}
                     </span>
-                    <span class="muted mono ellip" title={a.workspace}>{a.workspace}</span>
+                    <span class="muted mono ellip" title={prettyWs(a.workspace)}>{prettyWs(a.workspace)}</span>
                   </div>
                   <button
                     type="button"
@@ -1585,7 +1588,7 @@ export function ConfigModal(props: {
           <For each={props.cfg.agents ?? []}>
             {(a) => (
               <div class="cfgrow">
-                <b>{a.id}</b><span class="muted">{a.workspace}</span>
+                <b>{a.id}</b><span class="muted" title={prettyWs(a.workspace)}>{prettyWs(a.workspace)}</span>
                 <Show when={a.parent}><span class="muted">🧩 sub of @{a.parent}</span></Show>
               </div>
             )}

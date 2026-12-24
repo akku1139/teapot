@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { serve, upgradeWebSocket, type WebSocketServerLike } from "@hono/node-server";
 import { WebSocketServer } from "ws";
+import { homedir } from "node:os";
 import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { currentSkills } from "../agent/tools.ts";
@@ -696,6 +697,7 @@ const MAX_WS_CLIENTS = 64;
       );
     return c.json({
       configPath: master.configPath,
+      homeDir: homedir(),
       needsSetup: Object.keys(master.config.providers ?? {}).length === 0,
       hasPassword: Boolean(master.config.password),
       providers: mask(master.config.providers),

@@ -88,6 +88,7 @@ function apiResponse(url: string) {
   if (u === "/api/config")
     return {
       configPath: "/tmp/config.json",
+      homeDir: "/tmp",
       needsSetup: false,
       providers: { openrouter: { baseUrl: "https://openrouter.ai/api/v1" } },
       defaultProvider: "openrouter",
@@ -3845,10 +3846,15 @@ console.log("deep render ok: feed rows present");
   if (w.document.querySelectorAll(".wsheader").length !== 0)
     fail("workspace headers must be gone - sessions are a flat list now");
   if (rows().length !== 2) fail(`expected two session rows, got ${JSON.stringify(order())}`);
-  const dir = rowFor("alpha")?.querySelector(".agent-dir")?.textContent?.trim() ?? "";
-  if (!dir) fail("a top-level session row must show its directory");
-  if (!dir.includes(AGENT.workspace))
-    fail(`the row's directory must be the workspace (${AGENT.workspace}), got ${JSON.stringify(dir)}`);
+  const dirEl = rowFor("alpha")?.querySelector(".agent-dir");
+  const dir = dirEl?.textContent?.trim() ?? "";
+  if (dir !== "ws") fail(`a session row shows only the directory NAME ("ws"), got ${JSON.stringify(dir)}`);
+  const dirTitle = dirEl?.getAttribute("title") ?? "";
+  if (!dirTitle.startsWith("~/ws"))
+    fail(`the directory tooltip must hold the home-shortened full path (~/ws), got ${JSON.stringify(dirTitle)}`);
+  const rowTitle = rowFor("alpha")?.getAttribute("title") ?? "";
+  if (!rowTitle.includes("~/ws"))
+    fail(`the row tooltip must use the ~-shortened workspace, got ${JSON.stringify(rowTitle)}`);
 
   // live ordering: a pushed event for the session a row OPENS dates that agent row.
   // (beta opens beta-s1, alpha opens alpha-s1 — its bound session, not alpha's newest owned one)
