@@ -3593,7 +3593,7 @@ console.log("deep render ok: feed rows present");
   const betaRow = rows().find((el) => /\bbeta\b/.test(el.textContent ?? ""));
   const menuBtn = betaRow?.querySelector(".rowmenu-btn") as HTMLElement | null;
   if (!menuBtn) fail("a session row offers no hover menu button");
-  menuBtn.click();
+  menuBtn?.click();
   await new Promise((r) => setTimeout(r, 60));
   const menu = betaRow?.querySelector(".rowmenu");
   if (!menu) fail("clicking the row menu button opened no menu");
