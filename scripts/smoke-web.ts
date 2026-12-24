@@ -3886,6 +3886,21 @@ console.log("deep render ok: feed rows present");
   const texts = [...(menu?.querySelectorAll("button") ?? [])].map((b) => (b.textContent ?? "").trim());
   if (!texts.some((t) => /pin/i.test(t))) fail(`the row menu has no pin action: ${JSON.stringify(texts)}`);
   if (!texts.some((t) => /archive/i.test(t))) fail(`the row menu has no archive action: ${JSON.stringify(texts)}`);
+  {
+    const root = w.document.documentElement;
+    const prevBg = root.dataset.bgImage;
+    root.dataset.bgImage = "on";
+    const borderOf = (el: Element | null | undefined) =>
+      parseFloat(w.getComputedStyle(el as never).borderTopWidth || "0");
+    const brandBtn = w.document.querySelector(".brand-link");
+    const menuBtns = [...(menu?.querySelectorAll("button") ?? [])];
+    const bad = [brandBtn, ...menuBtns].filter((el) => el && borderOf(el) > 0);
+    if (prevBg === undefined) delete root.dataset.bgImage;
+    else root.dataset.bgImage = prevBg;
+    if (!brandBtn || menuBtns.length === 0) fail("#18 check: brand link or menu buttons missing — vacuous");
+    if (bad.length)
+      fail(`${bad.length} control(s) draw a wallpaper-mode outline — the brand link and row-menu actions must be borderless`);
+  }
   w.document.body.click();
   await new Promise((r) => setTimeout(r, 60));
   if (w.document.querySelector(".rowmenu")) fail("clicking outside must close the session row menu");

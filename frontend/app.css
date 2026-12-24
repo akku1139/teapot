@@ -168,7 +168,7 @@ button:disabled { filter: none; }
    class/state rule wins on merit) — do NOT rewrite as a :not() blocklist: a new button class would
    then inherit an outline it never asked for. The !important no-fill rule below beats the :where()
    outline base, whose specificity is ~0; hover/state fills use color-mix. */
-html[data-bg-image="on"] button:where(:not(.copybtn, .qopt, .themecard, .tabx, .cfgmenu-item)) {
+html[data-bg-image="on"] button:where(:not(.copybtn, .qopt, .themecard, .tabx, .cfgmenu-item, .brand-link, .rowmenu-act)) {
   background-color: transparent;
   border: 1px solid var(--line-strong);
   color: var(--fg);

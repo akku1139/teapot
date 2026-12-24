@@ -4146,6 +4146,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
                       <div class="rowmenu" onClick={(e: MouseEvent) => e.stopPropagation()}>
                         <button
                           type="button"
+                          class="rowmenu-act"
                           onClick={() => {
                             togglePin(id);
                             setMenuFor(null);
@@ -4153,6 +4154,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
                         >{pinned() ? "📌 unpin" : "📌 pin"}</button>
                         <button
                           type="button"
+                          class="rowmenu-act"
                           onClick={() => {
                             setMenuFor(null);
                             void archiveAgent(id);
