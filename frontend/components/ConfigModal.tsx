@@ -654,8 +654,8 @@ export function ConfigModal(props: {
     { key: "update", label: "⬆️ live update", hint: "restart onto a newer build" },
     { key: "skills", label: "🧠 skills", hint: "reusable playbooks available to the selected session" },
     { key: "help", label: "❔️ help", hint: "keyboard shortcuts and what each toggle does" },
+    { key: "info", label: "\u2139 info", hint: "version and runtime metrics" },
   ];
-  SECTIONS.push({ key: "info", label: "\u2139 info", hint: "version and runtime metrics" });
 
   const agentIds = () => (props.cfg.agents ?? []).map((a) => a.id);
 

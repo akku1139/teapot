@@ -3605,7 +3605,9 @@ console.log("deep render ok: feed rows present");
     fail(`sessions must sort by latest event (alpha's newest session beats beta): ${JSON.stringify(list)}`);
   const alphaRow = rows().find((el) => /\balpha\b/.test(el.textContent ?? ""));
   const dir = alphaRow?.querySelector(".agent-dir")?.textContent?.trim() ?? "";
-  if (!dir) fail("a top-level session row must show its session directory");
+  if (!dir) fail("a top-level session row must show its directory");
+  if (!dir.includes(AGENT.workspace))
+    fail(`the row's directory must be the workspace (${AGENT.workspace}), got ${JSON.stringify(dir)}`);
   const betaRow = rows().find((el) => /\bbeta\b/.test(el.textContent ?? ""));
   const menuBtn = betaRow?.querySelector(".rowmenu-btn") as HTMLElement | null;
   if (!menuBtn) fail("a session row offers no hover menu button");
@@ -3636,6 +3638,46 @@ console.log("deep render ok: feed rows present");
   unpin?.click();
   await new Promise((r) => setTimeout(r, 80));
   if (order()[0] !== "alpha") fail(`unpinning must restore latest-event order, got ${JSON.stringify(order())}`);
+  const sockLive = appSocket();
+  const pushLive = (agentId: string, session: string, seq: number, offsetMs: number) =>
+    sockLive?.onmessage?.({
+      data: JSON.stringify({
+        kind: "event",
+        agentId,
+        event: {
+          seq,
+          ts: new Date(Date.now() + offsetMs).toISOString(),
+          session,
+          branch: "br0",
+          parent: null,
+          type: "system_note",
+          data: { event: "prompt-delivered", promptId: `live-${seq}`, preview: "live" },
+        },
+      }),
+    });
+  pushLive("beta", "beta-s1", 900001, 5000);
+  await new Promise((r) => setTimeout(r, 80));
+  if (order()[0] !== "beta")
+    fail(`a new event must move its session to the top (live latest-event order), got ${JSON.stringify(order())}`);
+  pushLive("alpha", "alpha-s1", 900002, 9000);
+  await new Promise((r) => setTimeout(r, 80));
+  if (order()[0] !== "alpha") fail(`the newest event must win as events arrive, got ${JSON.stringify(order())}`);
+
+  const brand = w.document.querySelector(".brand-link") as HTMLElement | null;
+  if (!brand) fail("no teapot dashboard link at the top of the left panel");
+  brand?.click();
+  await new Promise((r) => setTimeout(r, 120));
+  if (w.location.pathname !== "/") fail(`the dashboard link must navigate to "/", got ${w.location.pathname}`);
+  if (!w.document.querySelector(".sidebar")) fail("the left panel must stay visible on the dashboard");
+  if (w.document.querySelector(".feed")) fail("the dashboard shows no timeline yet");
+  rows()[0]?.click();
+  const feedBack = await waitFor(
+    "the timeline to come back after leaving the dashboard",
+    () => !!w.document.querySelector(".feed"),
+    4_000,
+  );
+  if (!feedBack) fail("the timeline did not come back after leaving the dashboard");
+  if (w.location.pathname === "/") fail("selecting a session must leave the dashboard");
   console.log("deep render ok: sessions are a flat latest-event list with a pin/archive row menu (#18)");
 }
 
@@ -3657,11 +3699,23 @@ console.log("deep render ok: feed rows present");
   await new Promise((r) => setTimeout(r, 60));
   if ((w.document.querySelector(".schedcal-head .muted")?.textContent ?? "") === labelBefore)
     fail("next month did not change the calendar label");
+  if (!/pick a day/i.test(w.document.querySelector(".schedcal-empty")?.textContent ?? ""))
+    fail("a month shift must drop the old day's selection");
   const prevBtn = [...w.document.querySelectorAll(".schedcal-head button")].find(
     (b) => b.getAttribute("title") === "previous month",
   ) as HTMLElement | undefined;
   prevBtn?.click();
   await new Promise((r) => setTimeout(r, 60));
+  if ((w.document.querySelector(".schedcal-head .muted")?.textContent ?? "") !== labelBefore)
+    fail("previous month must return to the month we left");
+  const todayBtn = [...w.document.querySelectorAll(".schedcal-head button")].find(
+    (b) => b.getAttribute("title") === "jump to today",
+  ) as HTMLElement | undefined;
+  if (!todayBtn) fail("no jump-to-today button in the calendar header");
+  todayBtn?.click();
+  await new Promise((r) => setTimeout(r, 60));
+  const todayCell = w.document.querySelector(".calcell.today") as HTMLElement | null;
+  if (!todayCell?.classList.contains("sel")) fail("jump to today must select today's cell");
   console.log("deep render ok: the schedule calendar selects a day and shifts months (#18)");
 }
 

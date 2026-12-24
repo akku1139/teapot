@@ -12,6 +12,11 @@ export function dateIso(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+/** "YYYY-MM" — the prefix an ISO day shares with the month it belongs to. */
+export function monthKey(year: number, month0: number): string {
+  return `${year}-${String(month0 + 1).padStart(2, "0")}`;
+}
+
 /**
  * A Monday-first month grid (6 weeks) with null cells for the leading / trailing blanks.
  * `marked` holds the ISO dates that have a scheduled task's next (or last) run.

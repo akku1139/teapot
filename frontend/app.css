@@ -1255,11 +1255,6 @@ html[data-bg-image="on"] .composer form {
 .mini-cron { margin-left: auto; font-size: var(--text-xs); opacity: .75; }
 
 /* schedule (cron tasks) rows */
-.sched-row { padding: 6px 8px; border-radius: var(--radius-md); cursor: pointer; margin-bottom: 2px; }
-.sched-row:hover, .sched-row.cur { background: var(--bg-mid); }
-.sched-top { display: flex; gap: var(--space-3); align-items: baseline; font-size: var(--text-sm); }
-.sched-row .sched-meta { color: var(--dim); font-size: var(--text-xs); margin-top: 2px; }
-.sched-row .sched-prompt { color: var(--dim); font-size: var(--text-xs); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge.cron { color: var(--tool); background: #3ba0c91a; border: 1px solid #3ba0c944; white-space: nowrap; }
 
 /* session / model panel */
@@ -2275,6 +2270,7 @@ html[data-bg-image="on"] .bgpreview img { background-color: var(--bg-darkest-sol
 .schedcal-head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--fg); }
 .schedcal-head .muted { margin-right: auto; }
 .schedcal-head .iconbtn { width: 20px; height: 20px; font-size: var(--text-xs); }
+.schedcal-head .schedcal-today { width: auto; padding: 0 4px; }
 .schedcal-week, .schedcal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .schedcal-week { margin-top: 6px; color: var(--dim); font-size: var(--text-xs); text-align: center; }
 .calcell { min-height: 22px; display: grid; place-items: center; border-radius: var(--radius-sm); font-size: var(--text-xs); color: var(--fg); position: relative; }

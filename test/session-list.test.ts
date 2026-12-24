@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sortSessionRows } from "../frontend/lib/session-list.ts";
+import { filterGhostAgents, sortSessionRows } from "../frontend/lib/session-list.ts";
 
 const agents = [
   { id: "old", workspace: "/w", parent: undefined },
@@ -36,4 +36,20 @@ test("a collapsed parent hides its sub-agents", () => {
     collapsedSubs: new Set(["new"]),
   });
   assert.deepEqual(rows.map((r) => r.a.id), ["new", "old", "old-sub"]);
+});
+
+test("ghost agents are hidden without orphaning a live child", () => {
+  const list = [
+    { id: "ghost-parent", workspaceMissing: true },
+    { id: "live-child", parent: "ghost-parent" },
+    { id: "dead-parent", workspaceMissing: true },
+    { id: "dead-child", parent: "dead-parent", workspaceMissing: true },
+    { id: "fine" },
+  ];
+  assert.deepEqual(
+    filterGhostAgents(list, true).map((a) => a.id),
+    ["ghost-parent", "live-child", "fine"],
+    "the ghost parent stays so the live child keeps its parent row; a wholly-ghost subtree is hidden",
+  );
+  assert.deepEqual(filterGhostAgents(list, false).map((a) => a.id), list.map((a) => a.id));
 });

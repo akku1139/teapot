@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dateIso, monthGrid, tasksOnDay } from "../frontend/lib/schedule-calendar.ts";
+import { dateIso, monthGrid, monthKey, tasksOnDay } from "../frontend/lib/schedule-calendar.ts";
 
 test("monthGrid lays out a Monday-first month with marks and today", () => {
   // 2026-01-01 is a Thursday -> 3 leading blanks (Mon, Tue, Wed)
@@ -20,6 +20,8 @@ test("monthGrid lays out a Monday-first month with marks and today", () => {
 test("dateIso uses local calendar fields, zero-padded", () => {
   assert.equal(dateIso(new Date(2026, 0, 9)), "2026-01-09");
   assert.equal(dateIso(new Date(2026, 11, 31)), "2026-12-31");
+  assert.equal(monthKey(2026, 0), "2026-01");
+  assert.equal(monthKey(2026, 11), "2026-12");
 });
 
 test("tasksOnDay picks tasks whose next or last run lands on the day", () => {

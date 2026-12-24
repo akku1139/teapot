@@ -39,8 +39,8 @@ import { bgJobTails, mergeBgJobs } from "./lib/bg-jobs-merge";
 import { inputForPty } from "./lib/term-input";
 import { arrivesRead } from "./lib/notif-read";
 import { connLiveNow, connTitleNow, refreshNetwork, setSocketUp, wakeNeedsBanner, watchNetwork } from "./lib/conn";
-import { sortSessionRows } from "./lib/session-list";
-import { dateIso, monthGrid, tasksOnDay } from "./lib/schedule-calendar";
+import { filterGhostAgents, sortSessionRows } from "./lib/session-list";
+import { dateIso, monthGrid, monthKey, tasksOnDay } from "./lib/schedule-calendar";
 import { effectiveProviderOf, mayResyncProvider, modelOnProviderSwitch, modelPlaceholderFor, type ProviderLike } from "./lib/model-selection";
 import { composerValueChanged, shouldWriteComposerValue } from "./lib/composer-ime";
 import {
@@ -222,6 +222,7 @@ export default function App() {
   const [sessionsByAgent, setSessionsByAgent] = createSignal<Map<string, string[]>>(new Map());
   const [sessionTitles, setSessionTitles] = createSignal<Map<string, string>>(new Map());
   const [sessionMtimes, setSessionMtimes] = createSignal<Map<string, number>>(new Map());
+  const [liveEventAt, setLiveEventAt] = createSignal<Map<string, number>>(new Map());
   const [pinnedAgents, setPinnedAgents] = createSignal<Set<string>>((() => {
     try {
       const keys: string[] = JSON.parse(localStorage.getItem("teapot.pins") ?? "[]");
@@ -1557,14 +1558,14 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
   };
 
   const lastEventOf = (agentId: string): number => {
-    let max = 0;
+    let max = liveEventAt().get(agentId) ?? 0;
     for (const sid of sessionsByAgent().get(agentId) ?? []) max = Math.max(max, sessionMtimes().get(sid) ?? 0);
     return max;
   };
 
   const sessionRows = createMemo(() =>
     sortSessionRows({
-      agents: hideGhosts() ? agents().filter((a) => !a.workspaceMissing) : agents(),
+      agents: filterGhostAgents(agents(), hideGhosts()),
       pinned: pinnedAgents(),
       lastEventOf,
       collapsedSubs: new Set(agents().filter((a) => subsCollapsed(a.id)).map((a) => a.id)),
@@ -1586,8 +1587,17 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
   };
 
   const calLabel = () => calMonth().toLocaleDateString(undefined, { year: "numeric", month: "long" });
-  const shiftCal = (d: number) =>
-    setCalMonth(new Date(calMonth().getFullYear(), calMonth().getMonth() + d, 1));
+  const shiftCal = (d: number) => {
+    const next = new Date(calMonth().getFullYear(), calMonth().getMonth() + d, 1);
+    setCalMonth(next);
+    // a day from the month we left is not visible any more: drop the selection rather than list its tasks
+    if (calDay() && !calDay().startsWith(monthKey(next.getFullYear(), next.getMonth()))) setCalDay("");
+  };
+  const jumpToday = () => {
+    const today = new Date();
+    setCalMonth(new Date(today.getFullYear(), today.getMonth(), 1));
+    setCalDay(dateIso(today));
+  };
   const calCells = createMemo(() => {
     const marked = new Set<string>();
     for (const t of tasks()) {
@@ -2443,6 +2453,23 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
         dispatchFilesChanged(msg.agentId);
         return;
       }
+      /**
+       * Every logged event is broadcast (master: agent.log.onEvent -> kind "event"), so the left
+       * panel's "latest event" order moves live with no REST poll: remember each agent's newest
+       * event timestamp.
+       */
+      if (msg.kind === "event") {
+        const ts = Date.parse(String((msg.event as { ts?: string } | undefined)?.ts ?? ""));
+        const aid = typeof msg.agentId === "string" ? msg.agentId : "";
+        if (aid && Number.isFinite(ts)) {
+          setLiveEventAt((prev) => {
+            if ((prev.get(aid) ?? 0) >= ts) return prev;
+            const next = new Map(prev);
+            next.set(aid, ts);
+            return next;
+          });
+        }
+      }
       if (msg.kind === "hello" && Array.isArray(msg.agents)) {
         setAgents((prev) => mergeAgentSnapshots(prev, msg.agents as Agent[]));
         const list = agents();
@@ -2733,10 +2760,10 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
   createEffect(
     () => {
       const a = sel();
-      return { a, live: isSelLive(), unread: unreadCount() };
+      return { a, live: isSelLive(), unread: unreadCount(), dash: atDashboard() };
     },
-    ({ a, live, unread }) => {
-      const base = a
+    ({ a, live, unread, dash }) => {
+      const base = !dash && a
         ? `${live ? "▶ " : a.status === "error" ? "⚠ " : ""}${agentLabel(a)} · teapot`
         : "teapot";
       document.title = unread > 0 ? `(${unread}) ${base}` : base;
@@ -3778,9 +3805,12 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
     )
       return;
     await api(`/api/agents/${id}/archive`, { method: "POST" }).catch(() => {});
-    setAgents(agents().filter((a) => !doomed.has(a.id)));
+    const prev = agents();
+    setAgents(prev.filter((a) => !doomed.has(a.id)));
     void refreshSessionIndex(true);
-    const next = pickAfterArchive(agents(), doomed);
+    const cur = selected();
+    if (cur && !doomed.has(cur)) return;
+    const next = pickAfterArchive(prev, doomed);
     if (next) select(next.id);
     else {
       setSelected(null);
@@ -3995,7 +4025,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
             <For each={sessionRows()}>
               {(row) => (
                 <div
-                  class={"agent-item" + (row.a.id === selected() ? " sel" : "") + (row.depth > 0 ? " sub-row" : "") + (row.pinned ? " pinned" : "")}
+                  class={"agent-item" + (!atDashboard() && row.a.id === selected() ? " sel" : "") + (row.depth > 0 ? " sub-row" : "") + (row.pinned ? " pinned" : "")}
                   style={row.depth > 0 ? `padding-left:${10 + row.depth * 14}px` : ""}
                   onClick={() => {
                     setMenuFor(null);
@@ -4063,7 +4093,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
                       >⋯</button>
                     </div>
                     <Show when={!row.a.parent}>
-                      <div class="agent-dir" title={`session directory ${row.a.session}`}>{row.a.session}</div>
+                      <div class="agent-dir" title={`${row.a.workspace} - session ${row.a.session}`}>{row.a.workspace}</div>
                     </Show>
                   </div>
                   <Show when={menuFor() === row.a.id}>
@@ -4102,6 +4132,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
               <button type="button" class="iconbtn" title="previous month" onClick={() => shiftCal(-1)}>‹</button>
               <button type="button" class="iconbtn" title="next month" onClick={() => shiftCal(1)}>›</button>
               <button type="button" class="iconbtn" title="manage scheduled tasks" onClick={() => openSettings("tasks")}>⚙️</button>
+              <button type="button" class="iconbtn schedcal-today" title="jump to today" onClick={jumpToday}>today</button>
             </div>
             <div class="schedcal-week">
               <For each={["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]}>{(d) => <span>{d}</span>}</For>
@@ -4123,7 +4154,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
             <div class="schedcal-list">
               <Show
                 when={calTasks().length > 0}
-                fallback={<div class="muted schedcal-empty">no tasks on {calDay()}</div>}
+                fallback={<div class="muted schedcal-empty">{calDay() ? `no tasks on ${calDay()}` : "pick a day"}</div>}
               >
                 <For each={calTasks()}>
                   {(t) => (

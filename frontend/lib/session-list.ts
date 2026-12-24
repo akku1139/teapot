@@ -46,3 +46,28 @@ export function sortSessionRows<T extends { id: string; parent?: string | undefi
   for (const a of top) walk(a, 0);
   return out;
 }
+
+/**
+ * Hide ghost sessions (workspaceMissing) for the toggle, without orphaning a live child:
+ * a ghost parent that still has a live descendant stays in the list so the child keeps its
+ * parent row (the rule the old tree grouping had).
+ */
+export function filterGhostAgents<
+  T extends { id: string; parent?: string | undefined; workspaceMissing?: boolean | undefined },
+>(agents: readonly T[], hide: boolean): readonly T[] {
+  if (!hide) return agents;
+  const byId = new Map(agents.map((a) => [a.id, a]));
+  const keep = new Set<string>();
+  for (const a of agents) {
+    if (a.workspaceMissing) continue;
+    keep.add(a.id);
+    let cur = a.parent;
+    const seen = new Set<string>();
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      keep.add(cur);
+      cur = byId.get(cur)?.parent;
+    }
+  }
+  return agents.filter((a) => keep.has(a.id));
+}
