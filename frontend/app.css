@@ -2281,6 +2281,12 @@ html[data-bg-image="on"] .bgpreview img { background-color: var(--bg-darkest-sol
 .calcell.blank { visibility: hidden; }
 .calcell.today { outline: 1px solid var(--acc); }
 .calcell.marked::after { content: ""; position: absolute; bottom: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--acc); }
+.calcell { cursor: pointer; }
+.calcell.sel { background: var(--bg-mid); }
+.schedcal-list { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+.schedcal-task { display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); cursor: pointer; padding: 2px 4px; border-radius: var(--radius-sm); min-width: 0; }
+.schedcal-task:hover { background: var(--bg-mid); }
+.schedcal-empty { font-size: var(--text-xs); }
 .direrr { color: var(--err); font-size: var(--text-sm); }
 .infogrid { display: flex; flex-direction: column; gap: 4px; }
 .inforow { display: flex; gap: 10px; justify-content: space-between; max-width: 420px; font-size: var(--text-sm); }

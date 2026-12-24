@@ -3639,6 +3639,32 @@ console.log("deep render ok: feed rows present");
 }
 
 {
+  const fail = (msg: string): never => { console.error(`#18 REGRESSION: ${msg}`); process.exit(1); };
+  const cells = [...w.document.querySelectorAll(".schedcal-grid .calcell:not(.blank)")];
+  if (cells.length < 28) fail(`the schedule calendar must render the month's days, got ${cells.length}`);
+  const target = cells[10] as HTMLElement;
+  target.click();
+  await new Promise((r) => setTimeout(r, 60));
+  if (!target.classList.contains("sel")) fail("clicking a calendar day must select it");
+  if (!w.document.querySelector(".schedcal-list")) fail("the selected day has no task list slot");
+  const labelBefore = w.document.querySelector(".schedcal-head .muted")?.textContent ?? "";
+  const nextBtn = [...w.document.querySelectorAll(".schedcal-head button")].find(
+    (b) => b.getAttribute("title") === "next month",
+  ) as HTMLElement | undefined;
+  if (!nextBtn) fail("no next-month button in the calendar header");
+  nextBtn?.click();
+  await new Promise((r) => setTimeout(r, 60));
+  if ((w.document.querySelector(".schedcal-head .muted")?.textContent ?? "") === labelBefore)
+    fail("next month did not change the calendar label");
+  const prevBtn = [...w.document.querySelectorAll(".schedcal-head button")].find(
+    (b) => b.getAttribute("title") === "previous month",
+  ) as HTMLElement | undefined;
+  prevBtn?.click();
+  await new Promise((r) => setTimeout(r, 60));
+  console.log("deep render ok: the schedule calendar selects a day and shifts months (#18)");
+}
+
+{
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const fail = (msg: string): never => { console.error(`#18 REGRESSION: ${msg}`); process.exit(1); };
   const origFetch = globalThis.fetch;

@@ -37,3 +37,20 @@ export function monthGrid(
   }
   return cells;
 }
+
+/** Tasks whose next or last run lands on the given ISO day. */
+export function tasksOnDay<T extends { next?: string | undefined; last?: string | undefined }>(
+  tasks: readonly T[],
+  iso: string,
+): T[] {
+  const out: T[] = [];
+  for (const t of tasks) {
+    const hit = [t.next, t.last].some((raw) => {
+      if (!raw) return false;
+      const d = new Date(raw);
+      return !Number.isNaN(d.getTime()) && dateIso(d) === iso;
+    });
+    if (hit) out.push(t);
+  }
+  return out;
+}

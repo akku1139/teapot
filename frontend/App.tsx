@@ -40,7 +40,7 @@ import { inputForPty } from "./lib/term-input";
 import { arrivesRead } from "./lib/notif-read";
 import { connLiveNow, connTitleNow, refreshNetwork, setSocketUp, wakeNeedsBanner, watchNetwork } from "./lib/conn";
 import { sortSessionRows } from "./lib/session-list";
-import { dateIso, monthGrid } from "./lib/schedule-calendar";
+import { dateIso, monthGrid, tasksOnDay } from "./lib/schedule-calendar";
 import { effectiveProviderOf, mayResyncProvider, modelOnProviderSwitch, modelPlaceholderFor, type ProviderLike } from "./lib/model-selection";
 import { composerValueChanged, shouldWriteComposerValue } from "./lib/composer-ime";
 import {
@@ -231,6 +231,7 @@ export default function App() {
   const [menuFor, setMenuFor] = createSignal<string | null>(null);
   const [atDashboard, setAtDashboard] = createSignal(location.pathname === "/" || location.pathname === "");
   const [calMonth, setCalMonth] = createSignal(new Date());
+  const [calDay, setCalDay] = createSignal(dateIso(new Date()));
   let indexFetched = false;
   let indexInFlight: Promise<void> | null = null;
   async function refreshSessionIndex(force = false): Promise<void> {
@@ -1598,6 +1599,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
     }
     return monthGrid(calMonth().getFullYear(), calMonth().getMonth(), marked, dateIso(new Date()));
   });
+  const calTasks = createMemo(() => tasksOnDay(tasks(), calDay()));
 
   const FEED_PAGE = 2000;
 
@@ -4107,11 +4109,30 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
             <div class="schedcal-grid">
               <For each={calCells()}>
                 {(c) => (
-                  <div class={"calcell" + (c ? "" : " blank") + (c?.today ? " today" : "") + (c?.marked ? " marked" : "")}>
+                  <div
+                    class={"calcell" + (c ? "" : " blank") + (c?.today ? " today" : "") + (c?.marked ? " marked" : "") + (c && c.iso === calDay() ? " sel" : "")}
+                    onClick={() => {
+                      if (c) setCalDay(c.iso);
+                    }}
+                  >
                     {c ? c.day : ""}
                   </div>
                 )}
               </For>
+            </div>
+            <div class="schedcal-list">
+              <Show
+                when={calTasks().length > 0}
+                fallback={<div class="muted schedcal-empty">no tasks on {calDay()}</div>}
+              >
+                <For each={calTasks()}>
+                  {(t) => (
+                    <div class="schedcal-task" title={t.prompt} onClick={() => t.agent && select(t.agent)}>
+                      <b>{t.id}</b> <span class="muted">@{t.agent}</span> <span class="muted">{t.schedule}</span>
+                    </div>
+                  )}
+                </For>
+              </Show>
             </div>
           </div>
           <div class="sidebar-footer">
