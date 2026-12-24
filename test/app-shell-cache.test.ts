@@ -78,15 +78,17 @@ test("a revalidated shell answers 304, not the whole document (#cache)", async (
 test("a deep link gets the same shell policy as / (#cache)", async () => {
   await useTempDir("teapot-cache-spa-", async (dir) => {
     const app = mkApp(dir);
-    const res = await app.request("/session/anything");
-    if (res.status === 404) return; // no bundle built
-    assert.equal(
-      res.headers.get("cache-control"),
-      "no-cache",
-      "/session/* serves the SAME file as /, so it needs the same policy or a deep link becomes " +
-        "the path that pins a stale frontend (#cache)",
-    );
-    assert.ok(res.headers.get("etag"), "the deep-link shell needs the validator too");
+    for (const path of ["/session/anything", "/schedule"]) {
+      const res = await app.request(path);
+      if (res.status === 404) return; // no bundle built
+      assert.equal(
+        res.headers.get("cache-control"),
+        "no-cache",
+        `${path} serves the SAME file as /, so it needs the same policy or a deep link becomes ` +
+          "the path that pins a stale frontend (#cache)",
+      );
+      assert.ok(res.headers.get("etag"), `the deep-link shell (${path}) needs the validator too`);
+    }
   });
 });
 

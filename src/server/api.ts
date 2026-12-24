@@ -1484,6 +1484,9 @@ const MAX_WS_CLIENTS = 64;
   app.get("/session/*", (c) => {
     return serveShell(c as never);
   });
+  app.get("/schedule", (c) => {
+    return serveShell(c as never);
+  });
   app.get("/assets/*", (c) => {
     const rel = c.req.path.replace("/assets/", "");
     const file = path.resolve(webRoot, "assets", path.basename(rel));

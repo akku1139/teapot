@@ -232,7 +232,15 @@ export default function App() {
     } catch { return new Set(); }
   })());
   const [menuFor, setMenuFor] = createSignal<string | null>(null);
-  const [atDashboard, setAtDashboard] = createSignal(location.pathname === "/" || location.pathname === "");
+  type ViewPage = "dashboard" | "schedule" | "session";
+  const pageFromPath = (): ViewPage => {
+    const p = location.pathname;
+    if (p === "/" || p === "") return "dashboard";
+    if (p === "/schedule" || p === "/schedule/") return "schedule";
+    return "session";
+  };
+  const [page, setPage] = createSignal<ViewPage>(pageFromPath());
+  const atSchedule = () => page() === "schedule";
   const [calMonth, setCalMonth] = createSignal(new Date());
   const [calDay, setCalDay] = createSignal(dateIso(new Date()));
   let indexFetched = false;
@@ -1604,9 +1612,14 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
   };
 
   const openDashboard = () => {
-    setAtDashboard(true);
+    setPage("dashboard");
     setMenuFor(null);
     history.pushState(null, "", "/");
+  };
+  const openSchedule = () => {
+    setPage("schedule");
+    setMenuFor(null);
+    history.pushState(null, "", "/schedule");
   };
 
   const calLabel = () => calMonth().toLocaleDateString(undefined, { year: "numeric", month: "long" });
@@ -1633,6 +1646,52 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
     return monthGrid(calMonth().getFullYear(), calMonth().getMonth(), marked, dateIso(new Date()));
   });
   const calTasks = createMemo(() => tasksOnDay(tasks(), calDay()));
+
+  const schedulePage = () => (
+    <div class="schedulepage">
+      <div class="schedcal schedulecard">
+        <div class="schedcal-head">
+          <b>🗓 scheduled tasks</b>
+          <span class="muted">{calLabel()}</span>
+          <button type="button" class="iconbtn" title="previous month" onClick={() => shiftCal(-1)}>‹</button>
+          <button type="button" class="iconbtn" title="next month" onClick={() => shiftCal(1)}>›</button>
+          <button type="button" class="iconbtn schedcal-today" title="jump to today" onClick={jumpToday}>today</button>
+          <button type="button" class="iconbtn" title="manage scheduled tasks" onClick={() => openSettings("tasks")}>⚙️</button>
+        </div>
+        <div class="schedcal-week">
+          <For each={["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]}>{(d) => <span>{d}</span>}</For>
+        </div>
+        <div class="schedcal-grid">
+          <For each={calCells()}>
+            {(c) => (
+              <div
+                class={"calcell" + (c ? "" : " blank") + (c?.today ? " today" : "") + (c?.marked ? " marked" : "") + (c && c.iso === calDay() ? " sel" : "")}
+                onClick={() => {
+                  if (c) setCalDay(c.iso);
+                }}
+              >
+                {c ? c.day : ""}
+              </div>
+            )}
+          </For>
+        </div>
+        <div class="schedcal-list">
+          <Show
+            when={calTasks().length > 0}
+            fallback={<div class="muted schedcal-empty">{calDay() ? `no tasks on ${calDay()}` : "pick a day"}</div>}
+          >
+            <For each={calTasks()}>
+              {(t) => (
+                <div class="schedcal-task" title={t.prompt} onClick={() => t.agent && select(t.agent)}>
+                  <b>{t.id}</b> <span class="muted">@{t.agent}</span> <span class="muted">{t.schedule}</span>
+                </div>
+              )}
+            </For>
+          </Show>
+        </div>
+      </div>
+    </div>
+  );
 
   const FEED_PAGE = 2000;
 
@@ -2056,7 +2115,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
     );
 
   async function select(id: string, push = true, forceSession?: string | null) {
-    setAtDashboard(false);
+    setPage("session");
     const prevId = selected();
     const prevTid = timelineId();
     const prevEvents = events();
@@ -2784,16 +2843,23 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
    */
   function navigate(sessionId: string, push = true) {
     if (!sessionId) return;
+    setPage("session");
     const url = `/session/${encodeURIComponent(sessionId)}`;
     if (push) history.pushState(null, "", url);
     else history.replaceState(null, "", url);
   }
   window.addEventListener("popstate", () => {
-    const sid = pathId();
-    if (!sid) {
-      setAtDashboard(true);
+    const next = pageFromPath();
+    if (next !== "session") {
+      setPage(next);
       return;
     }
+    const sid = pathId();
+    if (!sid) {
+      setPage("dashboard");
+      return;
+    }
+    setPage("session");
     const owner = masterSessionIndex().get(sid);
     if (owner && (owner !== selected() || sid !== timelineId())) select(owner, false, sid || null);
   });
@@ -2801,10 +2867,10 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
   createEffect(
     () => {
       const a = sel();
-      return { a, live: isSelLive(), unread: unreadCount(), dash: atDashboard() };
+      return { a, live: isSelLive(), unread: unreadCount(), nonSession: page() !== "session" };
     },
-    ({ a, live, unread, dash }) => {
-      const base = !dash && a
+    ({ a, live, unread, nonSession }) => {
+      const base = !nonSession && a
         ? `${live ? "▶ " : a.status === "error" ? "⚠ " : ""}${agentLabel(a)} · teapot`
         : "teapot";
       document.title = unread > 0 ? `(${unread}) ${base}` : base;
@@ -3414,7 +3480,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
         lastId: localStorage.getItem("teapot.session"),
         hideGhosts: hideGhosts(),
       });
-      if (initial && !atDashboard()) select(initial.id, false, want || null);
+      if (initial && page() === "session") select(initial.id, false, want || null);
     });
     refreshMetrics();
     loadTasks();
@@ -4071,7 +4137,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
                 const pinned = () => pinnedAgents().has(id);
                 return (
                   <div
-                    class={"agent-item" + (!atDashboard() && id === selected() ? " sel" : "") + (depth() > 0 ? " sub-row" : "") + (pinned() ? " pinned" : "")}
+                    class={"agent-item" + (page() === "session" && id === selected() ? " sel" : "") + (depth() > 0 ? " sub-row" : "") + (pinned() ? " pinned" : "")}
                     style={depth() > 0 ? `padding-left:${10 + depth() * 14}px` : ""}
                     onClick={() => {
                       setMenuFor(null);
@@ -4174,47 +4240,6 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
               setShowNew(true);
             }}
           >＋ new session</button>
-          <div class="schedcal">
-            <div class="schedcal-head">
-              <b>🗓 schedule</b>
-              <span class="muted">{calLabel()}</span>
-              <button type="button" class="iconbtn" title="previous month" onClick={() => shiftCal(-1)}>‹</button>
-              <button type="button" class="iconbtn" title="next month" onClick={() => shiftCal(1)}>›</button>
-              <button type="button" class="iconbtn" title="manage scheduled tasks" onClick={() => openSettings("tasks")}>⚙️</button>
-              <button type="button" class="iconbtn schedcal-today" title="jump to today" onClick={jumpToday}>today</button>
-            </div>
-            <div class="schedcal-week">
-              <For each={["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]}>{(d) => <span>{d}</span>}</For>
-            </div>
-            <div class="schedcal-grid">
-              <For each={calCells()}>
-                {(c) => (
-                  <div
-                    class={"calcell" + (c ? "" : " blank") + (c?.today ? " today" : "") + (c?.marked ? " marked" : "") + (c && c.iso === calDay() ? " sel" : "")}
-                    onClick={() => {
-                      if (c) setCalDay(c.iso);
-                    }}
-                  >
-                    {c ? c.day : ""}
-                  </div>
-                )}
-              </For>
-            </div>
-            <div class="schedcal-list">
-              <Show
-                when={calTasks().length > 0}
-                fallback={<div class="muted schedcal-empty">{calDay() ? `no tasks on ${calDay()}` : "pick a day"}</div>}
-              >
-                <For each={calTasks()}>
-                  {(t) => (
-                    <div class="schedcal-task" title={t.prompt} onClick={() => t.agent && select(t.agent)}>
-                      <b>{t.id}</b> <span class="muted">@{t.agent}</span> <span class="muted">{t.schedule}</span>
-                    </div>
-                  )}
-                </For>
-              </Show>
-            </div>
-          </div>
           <div class="sidebar-footer">
             <div class="footer-row" style="justify-content:flex-end">
               <button
@@ -4228,6 +4253,12 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
               >
                 🔔️<Show when={unreadCount() > 0}><i class="notifdot">{unreadCount()}</i></Show>
               </button>
+              <IconBtn
+                icon="⏰"
+                active={atSchedule()}
+                title="scheduled tasks — open the calendar page"
+                onClick={openSchedule}
+              />
               <IconBtn
                 icon="👻"
                 active={hideGhosts()}
@@ -4263,7 +4294,15 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
           * Everything inside reads the same signals (`sel()`, `events()`), so it updates in place without being
           * rebuilt; the rows are diffed by `<For>` and the element keeps its scroll position.
           */}
-        <Show when={!atDashboard() && sel()?.id} fallback={<div style="display:grid;place-items:center;height:100%" class="muted">{atDashboard() ? "" : "select an agent"}</div>}>
+        <Show when={page() === "session" && sel()?.id} fallback={
+          page() === "dashboard" ? (
+            <div style="display:grid;place-items:center;height:100%" class="muted"></div>
+          ) : page() === "schedule" ? (
+            schedulePage()
+          ) : (
+            <div style="display:grid;place-items:center;height:100%" class="muted">select an agent</div>
+          )
+        }>
           <header class="chan-head" ref={trackChanHead}>
             {}
             <Show when={narrow()}>

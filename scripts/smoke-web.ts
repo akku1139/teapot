@@ -3982,40 +3982,55 @@ console.log("deep render ok: feed rows present");
 
 {
   const fail = (msg: string): never => { console.error(`#18 REGRESSION: ${msg}`); process.exit(1); };
-  const cells = [...w.document.querySelectorAll(".schedcal-grid .calcell:not(.blank)")];
+  if (w.document.querySelector(".sidebar .schedcal")) fail("the schedule calendar must not sit in the left panel");
+  const schedBtn = [...w.document.querySelectorAll(".sidebar-footer button")].find((b) =>
+    /scheduled tasks/i.test(b.getAttribute("title") ?? "")) as HTMLElement | undefined;
+  if (!schedBtn) fail("no scheduled-tasks button in the left panel footer");
+  schedBtn?.click();
+  if (!(await waitFor("the schedule page", () => w.location.pathname === "/schedule", 4_000)))
+    fail("the footer schedule button must open /schedule");
+  if (!(await waitFor("the schedule calendar on its own page", () => !!w.document.querySelector(".schedulepage .schedcal-grid .calcell"), 4_000)))
+    fail("the /schedule page renders no calendar");
+  const cells = [...w.document.querySelectorAll(".schedulepage .schedcal-grid .calcell:not(.blank)")];
   if (cells.length < 28) fail(`the schedule calendar must render the month's days, got ${cells.length}`);
   const target = cells[10] as HTMLElement;
   target.click();
   await new Promise((r) => setTimeout(r, 60));
   if (!target.classList.contains("sel")) fail("clicking a calendar day must select it");
-  if (!w.document.querySelector(".schedcal-list")) fail("the selected day has no task list slot");
-  const labelBefore = w.document.querySelector(".schedcal-head .muted")?.textContent ?? "";
-  const nextBtn = [...w.document.querySelectorAll(".schedcal-head button")].find(
+  if (!w.document.querySelector(".schedulepage .schedcal-list")) fail("the selected day has no task list slot");
+  const labelBefore = w.document.querySelector(".schedulepage .schedcal-head .muted")?.textContent ?? "";
+  const nextBtn = [...w.document.querySelectorAll(".schedulepage .schedcal-head button")].find(
     (b) => b.getAttribute("title") === "next month",
   ) as HTMLElement | undefined;
   if (!nextBtn) fail("no next-month button in the calendar header");
   nextBtn?.click();
   await new Promise((r) => setTimeout(r, 60));
-  if ((w.document.querySelector(".schedcal-head .muted")?.textContent ?? "") === labelBefore)
+  if ((w.document.querySelector(".schedulepage .schedcal-head .muted")?.textContent ?? "") === labelBefore)
     fail("next month did not change the calendar label");
-  if (!/pick a day/i.test(w.document.querySelector(".schedcal-empty")?.textContent ?? ""))
+  if (!/pick a day/i.test(w.document.querySelector(".schedulepage .schedcal-empty")?.textContent ?? ""))
     fail("a month shift must drop the old day's selection");
-  const prevBtn = [...w.document.querySelectorAll(".schedcal-head button")].find(
+  const prevBtn = [...w.document.querySelectorAll(".schedulepage .schedcal-head button")].find(
     (b) => b.getAttribute("title") === "previous month",
   ) as HTMLElement | undefined;
   prevBtn?.click();
   await new Promise((r) => setTimeout(r, 60));
-  if ((w.document.querySelector(".schedcal-head .muted")?.textContent ?? "") !== labelBefore)
+  if ((w.document.querySelector(".schedulepage .schedcal-head .muted")?.textContent ?? "") !== labelBefore)
     fail("previous month must return to the month we left");
-  const todayBtn = [...w.document.querySelectorAll(".schedcal-head button")].find(
+  const todayBtn = [...w.document.querySelectorAll(".schedulepage .schedcal-head button")].find(
     (b) => b.getAttribute("title") === "jump to today",
   ) as HTMLElement | undefined;
   if (!todayBtn) fail("no jump-to-today button in the calendar header");
   todayBtn?.click();
   await new Promise((r) => setTimeout(r, 60));
-  const todayCell = w.document.querySelector(".calcell.today") as HTMLElement | null;
+  const todayCell = w.document.querySelector(".schedulepage .calcell.today") as HTMLElement | null;
   if (!todayCell?.classList.contains("sel")) fail("jump to today must select today's cell");
-  console.log("deep render ok: the schedule calendar selects a day and shifts months (#18)");
+  console.log("deep render ok: the schedule calendar is a page, selects a day and shifts months (#18)");
+  const back = [...w.document.querySelectorAll(".agent-item")].find((el) =>
+    /\balpha\b/.test(el.textContent ?? "")) as HTMLElement | undefined;
+  back?.click();
+  if (!(await waitFor("the session timeline to return after leaving /schedule", () =>
+    w.location.pathname.includes("alpha-s1") && !!w.document.querySelector(".feed"), 5_000)))
+    fail("clicking a session row from /schedule must return to the timeline");
 }
 
 {
