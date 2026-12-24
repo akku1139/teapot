@@ -166,17 +166,13 @@ test("rollback itself failing is reported as INCOMPLETE, never as 'no files chan
     await writeFile(path.join(locked, "gone.txt"), "gone\n");
     await chmod(locked, 0o555);
     const origWrite = fsp.writeFile;
-    const target = path.join(ctx.cwd, "a.txt");
+    const fspAny = fsp as unknown as Record<string, unknown>;
     // make ONLY the restore write fail (it stages as <target>.teapot-restore-...tmp); the patch's
     // own staging temp is <target>.teapot-patch-...tmp and stays writable
-    (fsp as unknown as { writeFile: (...a: unknown[]) => Promise<void> }).writeFile = (async (
-      p: unknown,
-      data: unknown,
-      options?: unknown,
-    ) => {
+    fspAny.writeFile = async (p: unknown, data: unknown, options?: unknown) => {
       if (String(p).includes(".teapot-restore-")) throw Object.assign(new Error("disk I/O error"), { code: "EIO" });
       return origWrite(p as never, data as never, options as never);
-    }) as unknown as typeof fsp.writeFile;
+    };
     try {
       const r = await runPatch(
         ctx,
@@ -190,7 +186,7 @@ test("rollback itself failing is reported as INCOMPLETE, never as 'no files chan
       assert.match(r.result, /a\.txt/, "the path that could not be restored must be named");
       assert.doesNotMatch(r.result, /no files changed/, "an incomplete rollback must not claim nothing changed");
     } finally {
-      (fsp as unknown as { writeFile: typeof origWrite }).writeFile = origWrite;
+      fspAny.writeFile = origWrite;
       await chmod(locked, 0o755);
     }
   });
@@ -201,17 +197,15 @@ test("an update is refused when the file changed after its hunks were validated"
     const file = path.join(ctx.cwd, "s.txt");
     await writeFile(file, "old\n");
     const origRead = fsp.readFile;
+    const fspAny = fsp as unknown as Record<string, unknown>;
     // the hunks read utf8; the pre-commit snapshot re-reads the bytes — make the second read differ
-    (fsp as unknown as { readFile: (...a: unknown[]) => Promise<unknown> }).readFile = (async (
-      p: unknown,
-      options?: unknown,
-    ) => {
+    fspAny.readFile = async (p: unknown, options?: unknown) => {
       if (String(p) === file) {
         if (options === "utf8") return "old\n";
         return Buffer.from("changed by someone else\n");
       }
       return origRead(p as never, options as never);
-    }) as unknown as typeof fsp.readFile;
+    };
     try {
       const r = await runPatch(
         ctx,
@@ -226,7 +220,7 @@ test("an update is refused when the file changed after its hunks were validated"
       assert.match(r.result, /changed while the patch was being prepared/);
       assert.equal(await readFile(file, "utf8"), "old\n", "the stale write must not overwrite the other change");
     } finally {
-      (fsp as unknown as { readFile: typeof origRead }).readFile = origRead;
+      fspAny.readFile = origRead;
     }
   });
 });
