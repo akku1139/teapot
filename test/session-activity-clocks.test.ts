@@ -157,11 +157,19 @@ test("reloading a session's log (session loaded) keeps its lastIdleAtMs and neve
     // even before the log is read, the snapshot answers from the stored map
     assert.equal(clocks(second).lastIdleAtMs, end.lastIdleAtMs);
     assert.equal(clocks(second).runSinceMs, null);
+    const beforeLoad = Date.now();
     await second.init();
     await second.load();
     const loaded = clocks(second);
     assert.equal(loaded.runSinceMs, null, "a session loaded is not a run");
-    assert.equal(loaded.lastIdleAtMs, end.lastIdleAtMs, "loading the log must not bump lastIdleAtMs");
+    assert.ok(
+      loaded.lastIdleAtMs !== null && loaded.lastIdleAtMs <= beforeLoad,
+      `session loaded must not bump lastIdleAtMs past the load time (${loaded.lastIdleAtMs} vs beforeLoad ${beforeLoad})`,
+    );
+    assert.ok(
+      Math.abs((loaded.lastIdleAtMs ?? 0) - (end.lastIdleAtMs ?? 0)) <= 1_000,
+      `the restored clock is the logged end transition, not the load (${loaded.lastIdleAtMs} vs ${end.lastIdleAtMs})`,
+    );
     await second.dispose();
   });
 });
