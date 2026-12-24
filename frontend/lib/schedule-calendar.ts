@@ -1,0 +1,39 @@
+export interface CalendarDay {
+  iso: string;
+  day: number;
+  today: boolean;
+  marked: boolean;
+}
+
+export function dateIso(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * A Monday-first month grid (6 weeks) with null cells for the leading / trailing blanks.
+ * `marked` holds the ISO dates that have a scheduled task's next (or last) run.
+ */
+export function monthGrid(
+  year: number,
+  month0: number,
+  marked: ReadonlySet<string>,
+  todayIso: string,
+): Array<CalendarDay | null> {
+  const first = new Date(year, month0, 1);
+  const lead = (first.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, month0 + 1, 0).getDate();
+  const cells: Array<CalendarDay | null> = [];
+  for (let i = 0; i < 42; i++) {
+    const day = i - lead + 1;
+    if (day < 1 || day > daysInMonth) {
+      cells.push(null);
+      continue;
+    }
+    const iso = dateIso(new Date(year, month0, day));
+    cells.push({ iso, day, today: iso === todayIso, marked: marked.has(iso) });
+  }
+  return cells;
+}

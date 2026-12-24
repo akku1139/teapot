@@ -1998,11 +1998,14 @@ console.log("deep render ok: feed rows present");
       console.error(`#panel REGRESSION: no fork button in the channel header — titles: ${JSON.stringify(titles)}`);
       process.exit(1);
     }
-    if (!has(/archive/i)) {
-      console.error(`#panel REGRESSION: no archive button in the channel header — titles: ${JSON.stringify(titles)}`);
+    if (has(/archive/i)) {
+      console.error(`#panel REGRESSION: archive must live in the sidebar session menu, not the channel header - titles: ${JSON.stringify(titles)}`);
       process.exit(1);
     }
-    if (!header.querySelector(".runbtn")) {
+    if (!w.document.querySelector(".agent-item .rowmenu-btn")) {
+      console.error("#panel REGRESSION: no session row menu button - the pin/archive actions have no home");
+      process.exit(1);
+    }    if (!header.querySelector(".runbtn")) {
       console.error("#panel REGRESSION: the start/stop toggle is not in the channel header");
       process.exit(1);
     }
@@ -2020,7 +2023,7 @@ console.log("deep render ok: feed rows present");
       }
     }
     console.log(
-      `deep render ok: fork / stop-subs / archive / start-stop are in the header, not behind the panel (#panel, panelOpen=${panelOpen})`,
+      `deep render ok: fork / stop-subs / start-stop are in the header; archive lives in the session row menu (#panel, panelOpen=${panelOpen})`,
     );
     const glyphs = [...header.querySelectorAll(".sub")].filter(
       (s) => (s.textContent ?? "").trim() === "ℹ",
@@ -3574,73 +3577,50 @@ console.log("deep render ok: feed rows present");
 }
 
 {
-  const headers = [...w.document.querySelectorAll(".wsheader")].map((h) => h.textContent.trim());
-  const items = w.document.querySelectorAll(".agent-item").length;
-  if (headers.length !== 2) {
-    console.error(`#18 REGRESSION: expected one workspace header per project, got ${JSON.stringify(headers)}`);
-    process.exit(1);
-  }
-  if (items !== 2) {
-    console.error(`#18 REGRESSION: expected both agents in the sidebar, got ${items}`);
-    process.exit(1);
-  }
-  if (!headers.some((h) => /ws|alpha/.test(h)) || !headers.some((h) => /other-project|beta/.test(h))) {
-    console.error(`#18 REGRESSION: headers do not name the projects: ${JSON.stringify(headers)}`);
-    process.exit(1);
-  }
-  console.log("deep render ok: sidebar groups chats by workspace (#18)");
+  const fail = (msg: string): never => { console.error(`#18 REGRESSION: ${msg}`); process.exit(1); };
+  const rows = () => [...w.document.querySelectorAll(".agent-item")];
+  if (w.document.querySelectorAll(".wsheader").length !== 0)
+    fail("workspace headers must be gone - sessions are a flat list now");
+  const order = () =>
+    rows().map((el) => el.textContent.match(/\b(alpha|beta)\b/)?.[1]).filter(Boolean);
+  const list = order();
+  if (list.length !== 2) fail(`expected two session rows, got ${JSON.stringify(list)}`);
+  if (list[0] !== "alpha" || list[1] !== "beta")
+    fail(`sessions must sort by latest event (alpha's newest session beats beta): ${JSON.stringify(list)}`);
+  const alphaRow = rows().find((el) => /\balpha\b/.test(el.textContent ?? ""));
+  const dir = alphaRow?.querySelector(".agent-dir")?.textContent?.trim() ?? "";
+  if (!dir) fail("a top-level session row must show its session directory");
+  const betaRow = rows().find((el) => /\bbeta\b/.test(el.textContent ?? ""));
+  const menuBtn = betaRow?.querySelector(".rowmenu-btn") as HTMLElement | null;
+  if (!menuBtn) fail("a session row offers no hover menu button");
+  menuBtn.click();
+  await new Promise((r) => setTimeout(r, 60));
+  const menu = betaRow?.querySelector(".rowmenu");
+  if (!menu) fail("clicking the row menu button opened no menu");
+  const texts = [...menu.querySelectorAll("button")].map((b) => (b.textContent ?? "").trim());
+  if (!texts.some((t) => /pin/i.test(t))) fail(`the row menu has no pin action: ${JSON.stringify(texts)}`);
+  if (!texts.some((t) => /archive/i.test(t))) fail(`the row menu has no archive action: ${JSON.stringify(texts)}`);
+  const pinBtn = [...menu.querySelectorAll("button")].find((b) => /pin/i.test(b.textContent ?? "")) as HTMLElement;
+  pinBtn.click();
+  await new Promise((r) => setTimeout(r, 80));
+  if (order()[0] !== "beta") fail(`a pinned session must move to the top, got ${JSON.stringify(order())}`);
+  const beta2 = rows().find((el) => /\bbeta\b/.test(el.textContent ?? ""));
+  (beta2?.querySelector(".rowmenu-btn") as HTMLElement).click();
+  await new Promise((r) => setTimeout(r, 60));
+  const unpin = [...(beta2?.querySelectorAll(".rowmenu button") ?? [])].find((b) => /unpin/i.test(b.textContent ?? "")) as HTMLElement | undefined;
+  if (!unpin) fail("the pinned row menu offers no unpin action");
+  unpin?.click();
+  await new Promise((r) => setTimeout(r, 80));
+  if (order()[0] !== "alpha") fail(`unpinning must restore latest-event order, got ${JSON.stringify(order())}`);
+  console.log("deep render ok: sessions are a flat latest-event list with a pin/archive row menu (#18)");
 }
 
 {
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const fail = (msg: string) => { console.error(`#18 REGRESSION: ${msg}`); process.exit(1); };
-  const headers = () => [...w.document.querySelectorAll(".wsheader")];
-  const itemIds = () =>
-    [...w.document.querySelectorAll(".agent-item")]
-      .map((el) => el.textContent.match(/\b(alpha|beta)\b/)?.[1])
-      .filter(Boolean);
-
-  const before = itemIds();
-  if (before.length !== 2) fail(`fixture should start with 2 chats, got ${before.length}`);
-  const headerFor = (ws: string) => headers().find((h) => h.getAttribute("title")?.startsWith(ws));
-  const target = headerFor(AGENT.workspace);
-  if (!target) fail(`no header for ${AGENT.workspace}: ${headers().map((h) => h.getAttribute("title"))}`);
-  const wasCollapsed = /▸/.test(target.querySelector(".wscaret")?.textContent ?? "");
-
-  target.click();
-  await sleep(120);
-  const after = itemIds();
-  const caret = headerFor(AGENT.workspace)?.querySelector(".wscaret")?.textContent ?? "";
-
-  if (caret === (wasCollapsed ? "▸" : "▾"))
-    fail(
-      `the caret did not flip — still "${caret}" after clicking a ${wasCollapsed ? "collapsed" : "open"} group`,
-    );
-  if (after.length === before.length)
-    fail(
-      `clicking a workspace header must hide its chats — still ${after.length} rows (${JSON.stringify(after)})`,
-    );
-  if (after.includes("alpha")) fail(`alpha stayed visible after collapsing its group: ${JSON.stringify(after)}`);
-  if (!after.includes("beta")) fail(`beta belongs to another group and must stay: ${JSON.stringify(after)}`);
-  if (headers().length !== 2)
-    fail(`a collapsed group must keep its header so it can be reopened, got ${headers().length}`);
-
-  headerFor(AGENT.workspace)?.click();
-  await sleep(120);
-  const restored = itemIds();
-  if (restored.length !== 2)
-    fail(`reopening must restore every chat, got ${JSON.stringify(restored)}`);
-  console.log("deep render ok: a workspace group really collapses and reopens (#18)");
-}
-
-{
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const fail = (msg: string) => { console.error(`#18 REGRESSION: ${msg}`); process.exit(1); };
+  const fail = (msg: string): never => { console.error(`#18 REGRESSION: ${msg}`); process.exit(1); };
   const origFetch = globalThis.fetch;
   const THIRD = { ...AGENT, id: "gamma", workspace: AGENT.workspace };
   const GAMMA_SUB = { ...AGENT, id: "gamma-sub", parent: "gamma", workspace: AGENT.workspace };
-  const DELTA = { ...AGENT, id: "delta", workspace: "/tmp/ws" };
-  const DELTA_SUB = { ...AGENT, id: "delta-sub", parent: "delta", workspace: "/tmp/other-project" };
   setGlobal("fetch", async (url: string, init?: RequestInit) => {
     const raw = String(url).replace(/^https?:\/\/[^/]+/, "");
     const u = raw.split("?")[0]!;
@@ -3648,186 +3628,31 @@ console.log("deep render ok: feed rows present");
       return {
         ok: true,
         status: 200,
-        json: async () => ({
-          agents: [
-            AGENT,
-            { ...AGENT, id: "beta", workspace: "/tmp/other-project" },
-            THIRD,
-            GAMMA_SUB,
-            DELTA,
-            DELTA_SUB,
-          ],
-        }),
+        json: async () => ({ agents: [AGENT, { ...AGENT, id: "beta", workspace: "/tmp/other-project" }, THIRD, GAMMA_SUB] }),
       };
     return origFetch(url, init);
   });
   const sock = appSocket();
-  sock?.onmessage?.({
-    data: JSON.stringify({ kind: "agent-update", agentId: THIRD.id, snapshot: THIRD }),
-  });
-  sock?.onmessage?.({
-    data: JSON.stringify({ kind: "agent-update", agentId: GAMMA_SUB.id, snapshot: GAMMA_SUB }),
-  });
-  sock?.onmessage?.({
-    data: JSON.stringify({ kind: "agent-update", agentId: DELTA.id, snapshot: DELTA }),
-  });
-  sock?.onmessage?.({
-    data: JSON.stringify({ kind: "agent-update", agentId: DELTA_SUB.id, snapshot: DELTA_SUB }),
-  });
+  sock?.onmessage?.({ data: JSON.stringify({ kind: "agent-update", agentId: THIRD.id, snapshot: THIRD }) });
+  sock?.onmessage?.({ data: JSON.stringify({ kind: "agent-update", agentId: GAMMA_SUB.id, snapshot: GAMMA_SUB }) });
   await sleep(300);
-
-  const headerFor = (ws: string) =>
-    [...w.document.querySelectorAll(".wsheader")].find((h) => h.getAttribute("title")?.startsWith(ws));
-  const sharedHeader = headerFor(AGENT.workspace);
-  if (!sharedHeader) fail("the shared workspace lost its header entirely (#18)");
-
-  const wsTitles = [...w.document.querySelectorAll(".wsheader")].map((h) => h.getAttribute("title") ?? "");
-  const sharedRuns = wsTitles.filter((t) => t.startsWith(AGENT.workspace)).length;
-  if (sharedRuns < 1) fail(`the shared directory lost its header entirely: ${JSON.stringify(wsTitles)}`);
-  for (let i = 1; i < wsTitles.length; i++) {
-    if (wsTitles[i] === wsTitles[i - 1])
-      fail(`consecutive identical workspace headers: ${JSON.stringify(wsTitles)}`);
-  }
-
-  const rowText = (el: Element) =>
-    el.textContent.replace(/[▾▸🔔🧩✓]/g, "").replace(/\d+/g, "").trim();
-  const rowFor = (id: string) =>
-    [...w.document.querySelectorAll(".agent-item")].find((el) => {
-      const parts = rowText(el).split(/\s+/);
-      return parts.includes(id) || rowText(el) === id;
-    });
-  const caretIn = (el: Element) => el.querySelector<HTMLElement>(".caret");
-  for (const id of ["alpha", "beta"]) {
-    if (caretIn(rowFor(id)))
-      fail(`${id} has no sub-agents, so it must not offer a collapse caret (#106)`);
-  }
-  if (!caretIn(rowFor("gamma")))
-    fail("gamma HAS a sub-agent, so its collapse caret must be present (#106)");
-
-  const chats2 = [...w.document.querySelectorAll(".agent-item")]
-    .map((el) => el.textContent.match(/\b(alpha|beta|gamma)\b/)?.[1])
-    .filter(Boolean);
-  if (!chats2.includes("alpha") || !chats2.includes("gamma"))
-    fail(`both chats of the shared directory must be listed separately, got ${JSON.stringify(chats2)}`);
-
-  caretIn(rowFor("gamma"))?.click();
-  await sleep(200);
-  const expandedGamma = [...w.document.querySelectorAll(".agent-item")]
-    .map((el) => el.textContent.match(/\b(gamma-sub|alpha|beta|gamma)\b/)?.[1])
-    .filter(Boolean);
-  if (!expandedGamma.includes("gamma-sub")) {
-    fail(
-      `precondition: expanding gamma must reveal gamma-sub, got ${JSON.stringify(expandedGamma)} — ` +
-        `without this the collapse check below proves nothing`,
-    );
-  }
-  caretIn(rowFor("gamma"))?.click();
-  await sleep(200);
-  const afterOne = [...w.document.querySelectorAll(".agent-item")]
-    .map((el) => el.textContent.match(/\b(alpha|beta|gamma)\b/)?.[1])
-    .filter(Boolean);
-  const alphaAfter = rowFor("gamma");
-  if (!alphaAfter)
-    fail(`a collapsed chat must keep its row so it can be reopened (#18)`);
-  if (!alphaAfter.className.includes("collapsed"))
-    fail(`a collapsed chat must be marked collapsed, got ${JSON.stringify(alphaAfter.className)}`);
-  if (caretIn(alphaAfter)?.textContent.trim() !== "▸")
-    fail(`a collapsed chat's caret must point closed, got ${JSON.stringify(caretIn(alphaAfter)?.textContent)}`);
-  if (!afterOne.includes("alpha"))
-    fail(`alpha shares a DIRECTORY but is a separate chat — it must stay visible, got ${JSON.stringify(afterOne)}`);
-  if (afterOne.includes("gamma-sub"))
-    fail(`a collapsed chat must hide its sub-agents (#106), got ${JSON.stringify(afterOne)}`);
-  if (!afterOne.includes("beta"))
-    fail(`beta is in another project entirely and must stay visible, got ${JSON.stringify(afterOne)}`);
-
-  const reopenCaret = caretIn(alphaAfter);
-  if (!reopenCaret)
-    fail("a collapsed chat MUST keep its caret — it is the only control that can reopen it (#106)");
-  reopenCaret!.click();
-  await sleep(200);
-  const reopened = [...w.document.querySelectorAll(".agent-item")]
-    .map((el) => el.textContent.match(/\b(alpha|beta|gamma)\b/)?.[1])
-    .filter(Boolean);
-  if (!reopened.includes("gamma")) fail(`reopening must restore gamma, got ${JSON.stringify(reopened)}`);
-  if (rowFor("gamma")?.className.includes("collapsed"))
-    fail(`reopened gamma must no longer read as collapsed (#18)`);
-  if (caretIn(rowFor("gamma"))?.textContent.trim() !== "▾")
-    fail(`reopened gamma must point its caret open (#18/#106)`);
-
-  if (!caretIn(rowFor("gamma")))
-    fail("a childless top-level chat must still offer a collapse caret (#18)");
-
-  headerFor(AGENT.workspace)?.click();
-  await sleep(200);
-  const afterWs = [...w.document.querySelectorAll(".agent-item")]
-    .map((el) => el.textContent.match(/\b(alpha|beta|gamma)\b/)?.[1])
-    .filter(Boolean);
-  if (afterWs.includes("alpha") || afterWs.includes("gamma"))
-    fail(`collapsing the directory must hide both of its chats, got ${JSON.stringify(afterWs)}`);
-  headerFor(AGENT.workspace)?.click();
-  await sleep(200);
-
-  {
-    const withCaret = [...w.document.querySelectorAll(".agent-item")].filter((el) =>
-      el.querySelector(".caret"),
-    );
-    const collapsed = withCaret.filter((el) =>
-      (el.querySelector(".caret")?.textContent ?? "").includes("▸"),
-    );
-    if (collapsed.length === 0) {
-      fail("#panel check: no COLLAPSED caret rows — the count check would be vacuous");
-    }
-    const missing = collapsed.filter((el) => !el.querySelector(".subcount"));
-    if (missing.length > 0) {
-      const names = missing.map((el) => el.textContent?.trim().slice(0, 24)).slice(0, 4);
-      fail(
-        `${missing.length} row(s) offer a collapse caret but show NO sub-agent count ` +
-          `(e.g. ${JSON.stringify(names)}). The caret says "there is more under here" and the ` +
-          `badge is the only thing that says how much.`,
-      );
-    }
-    console.log(
-      `deep render ok: every COLLAPSED caret row carries its sub-agent count (#panel, ${collapsed.length} rows)`,
-    );
-  }
-
+  const rows = () => [...w.document.querySelectorAll(".agent-item")];
+  const gammaRow = () =>
+    rows().find((el) => /\bgamma\b/.test(el.textContent ?? "") && !/gamma-sub/.test(el.textContent ?? ""));
+  const caret = gammaRow()?.querySelector(".caret") as HTMLElement | null;
+  if (!caret) fail("a session with sub-agents shows no caret");
+  caret?.click();
+  await sleep(120);
+  const sub = rows().find((el) => /gamma-sub/.test(el.textContent ?? ""));
+  if (!sub) fail("expanding the caret must reveal the sub-agent row");
+  if (!sub.classList.contains("sub-row")) fail("a sub-agent row must be marked as a sub-row");
+  if (sub.querySelector(".agent-dir")) fail("a sub-agent row must omit its session directory");
+  const caret2 = gammaRow()?.querySelector(".caret") as HTMLElement | null;
+  caret2?.click();
+  await sleep(120);
+  if (rows().some((el) => /gamma-sub/.test(el.textContent ?? ""))) fail("collapsing the caret must hide the sub-agent row");
   setGlobal("fetch", origFetch);
-  console.log("deep render ok: chats sharing one directory are SEPARATE groups (#18)");
-}
-
-{
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const fail = (msg: string) => { console.error(`#18 REGRESSION: ${msg}`); process.exit(1); };
-  const headers = () => [...w.document.querySelectorAll(".wsheader")];
-  const headerFor = (ws: string) => headers().find((h) => h.getAttribute("title")?.startsWith(ws));
-
-  const soloHeader = headerFor("/tmp/other-project");
-  if (!soloHeader) fail("the single-chat project lost its header (#18)");
-  if (soloHeader.querySelector(".wscount"))
-    fail(`a single-chat project must not show a count badge: ${soloHeader.textContent}`);
-
-  soloHeader.click();
-  await sleep(150);
-  const collapsedHeader = headerFor("/tmp/other-project");
-  if (!collapsedHeader) fail("collapsing removed the header — no way to reopen (#18)");
-  const badge = collapsedHeader.querySelector(".wscount");
-  if (!badge) fail(`a collapsed group must still show how many chats it hides (#18): ${collapsedHeader.textContent}`);
-  if (badge.textContent.trim() !== "1")
-    fail(`a collapsed single-chat group should read 1, got ${JSON.stringify(badge.textContent)}`);
-  if (!/collapsed/i.test(collapsedHeader.getAttribute("title") ?? ""))
-    fail("a collapsed header's tooltip should say so (#18)");
-  if (/1 chats/.test(collapsedHeader.getAttribute("title") ?? ""))
-    fail(`a one-chat group must read "1 chat hidden", got ${JSON.stringify(collapsedHeader.getAttribute("title"))}`);
-  if ([...w.document.querySelectorAll(".agent-item")].some((el) => /beta/.test(el.textContent)))
-    fail("beta's chat should be hidden while its group is collapsed (#18)");
-
-  collapsedHeader.click();
-  await sleep(150);
-  if (![...w.document.querySelectorAll(".agent-item")].some((el) => /beta/.test(el.textContent)))
-    fail("reopening must bring beta's chat back (#18)");
-  if (![...w.document.querySelectorAll(".agent-item")].some((el) => /alpha|gamma/.test(el.textContent)))
-    fail("collapsing one project must not disturb the others (#18)");
-  console.log("deep render ok: a collapsed group still reports what it hides (#18)");
+  console.log("deep render ok: sub-agents nest under their session and omit the dir (#18)");
 }
 
 {

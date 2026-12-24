@@ -27,7 +27,7 @@ import { Loading } from "./components/loading";
 import { pickInitialAgent } from "./lib/session-restore";
 import { mergeThemes } from "./lib/theme-merge";
 import { BG_WIDTHS, bgSrc, bgSrcSet } from "./lib/bg-srcset";
-import { descendantsOf, shouldShowCollapseCaret, subAgentDisplayName } from "./lib/sidebar-tree";
+import { descendantsOf, subAgentDisplayName } from "./lib/sidebar-tree";
 import { answeredQuestionIdsOf, type QuestionEvent } from "./lib/question-answered";
 import { mergeQueued, queuedOnSend, reconcilePending, type PendingEcho } from "./lib/pending-echo";
 import { resolveTimelineSession } from "./lib/session-index";
@@ -39,12 +39,8 @@ import { mergeBgJobs } from "./lib/bg-jobs-merge";
 import { inputForPty } from "./lib/term-input";
 import { arrivesRead } from "./lib/notif-read";
 import { connLiveNow, connTitleNow, refreshNetwork, setSocketUp, wakeNeedsBanner, watchNetwork } from "./lib/conn";
-import {
-  treeRowsOf,
-  sidebarRowsOf,
-  chatGroupKeyOf,
-  wsChatCountsOf,
-} from "./lib/sidebar-tree";
+import { sortSessionRows } from "./lib/session-list";
+import { dateIso, monthGrid } from "./lib/schedule-calendar";
 import { effectiveProviderOf, mayResyncProvider, modelOnProviderSwitch, modelPlaceholderFor, type ProviderLike } from "./lib/model-selection";
 import { composerValueChanged, shouldWriteComposerValue } from "./lib/composer-ime";
 import {
@@ -90,7 +86,6 @@ import { ConfigModal } from "./components/ConfigModal";
 import { FilesPanel } from "./components/FilesPanel";
 import {
   fmtK,
-  oneLine,
   type Ev,
 } from "./lib/timeline-row";
 
@@ -226,6 +221,16 @@ export default function App() {
   const [masterSessionIndex, setMasterSessionIndex] = createSignal<Map<string, string>>(new Map());
   const [sessionsByAgent, setSessionsByAgent] = createSignal<Map<string, string[]>>(new Map());
   const [sessionTitles, setSessionTitles] = createSignal<Map<string, string>>(new Map());
+  const [sessionMtimes, setSessionMtimes] = createSignal<Map<string, number>>(new Map());
+  const [pinnedAgents, setPinnedAgents] = createSignal<Set<string>>((() => {
+    try {
+      const keys: string[] = JSON.parse(localStorage.getItem("teapot.pins") ?? "[]");
+      return new Set(keys.filter((k) => typeof k === "string"));
+    } catch { return new Set(); }
+  })());
+  const [menuFor, setMenuFor] = createSignal<string | null>(null);
+  const [atDashboard, setAtDashboard] = createSignal(location.pathname === "/" || location.pathname === "");
+  const [calMonth, setCalMonth] = createSignal(new Date());
   let indexFetched = false;
   let indexInFlight: Promise<void> | null = null;
   async function refreshSessionIndex(force = false): Promise<void> {
@@ -237,9 +242,11 @@ export default function App() {
         const byId = new Map<string, string>();
         const byAgent = new Map<string, string[]>();
         const titles = new Map<string, string>();
+        const mtimes = new Map<string, number>();
         for (const s of r.sessions ?? []) {
           byId.set(s.id, s.agentId);
           if (typeof s.title === "string" && s.title) titles.set(s.id, s.title);
+          if (typeof s.mtimeMs === "number") mtimes.set(s.id, s.mtimeMs);
           const list = byAgent.get(s.agentId) ?? [];
           list.push(s.id);
           byAgent.set(s.agentId, list);
@@ -247,6 +254,7 @@ export default function App() {
         setMasterSessionIndex(byId);
         setSessionsByAgent(byAgent);
         setSessionTitles(titles);
+        setSessionMtimes(mtimes);
         indexFetched = true;
       } catch {
       }
@@ -1547,80 +1555,49 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
     }
   };
 
-  const chatGroupKey = (a: Agent): string => chatGroupKeyOf(agents(), a);
+  const lastEventOf = (agentId: string): number => {
+    let max = 0;
+    for (const sid of sessionsByAgent().get(agentId) ?? []) max = Math.max(max, sessionMtimes().get(sid) ?? 0);
+    return max;
+  };
 
-  const [wsCollapsed, setWsCollapsed] = createSignal<Set<string>>((() => {
-    try {
-      const raw = JSON.parse(localStorage.getItem("teapot.wsCollapsed") ?? "[]");
-      const keys = Array.isArray(raw) ? raw.filter((x) => typeof x === "string") : [];
+  const sessionRows = createMemo(() =>
+    sortSessionRows({
+      agents: hideGhosts() ? agents().filter((a) => !a.workspaceMissing) : agents(),
+      pinned: pinnedAgents(),
+      lastEventOf,
+      collapsedSubs: new Set(agents().filter((a) => subsCollapsed(a.id)).map((a) => a.id)),
+    }),
+  );
 
-      const VERSION = 2;
-      const marker = Number(localStorage.getItem("teapot.wsCollapsed.v") ?? "0");
-      if (marker < VERSION) {
-        const kept = keys.filter((k) => !k.startsWith("chat:"));
-        const dropped = keys.length - kept.length;
-        if (dropped > 0) {
-          localStorage.setItem("teapot.wsCollapsed", JSON.stringify(kept));
-        }
-        localStorage.setItem("teapot.wsCollapsed.v", String(VERSION));
-        return new Set<string>(kept);
+  const togglePin = (id: string) => {
+    const next = new Set(pinnedAgents());
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setPinnedAgents(next);
+    localStorage.setItem("teapot.pins", JSON.stringify([...next]));
+  };
+
+  const openDashboard = () => {
+    setAtDashboard(true);
+    setMenuFor(null);
+    history.pushState(null, "", "/");
+  };
+
+  const calLabel = () => calMonth().toLocaleDateString(undefined, { year: "numeric", month: "long" });
+  const shiftCal = (d: number) =>
+    setCalMonth(new Date(calMonth().getFullYear(), calMonth().getMonth() + d, 1));
+  const calCells = createMemo(() => {
+    const marked = new Set<string>();
+    for (const t of tasks()) {
+      for (const raw of [t.next, t.last]) {
+        if (!raw) continue;
+        const d = new Date(raw);
+        if (!Number.isNaN(d.getTime())) marked.add(dateIso(d));
       }
-      return new Set<string>(keys);
-    } catch {
-      return new Set<string>();
     }
-  })());
-
-  const chatCollapsed = createMemo<Set<string>>(() => {
-    const out = new Set<string>();
-    for (const k of wsCollapsed()) if (k.startsWith("chat:")) out.add(k);
-    return out;
+    return monthGrid(calMonth().getFullYear(), calMonth().getMonth(), marked, dateIso(new Date()));
   });
-
-  const treeRows = createMemo(() =>
-    treeRowsOf(
-      agents(),
-      new Set(
-        agents()
-          .filter((a) => subsCollapsed(a.id))
-          .map((a) => a.id),
-      ),
-      hideGhosts(),
-      chatCollapsed(),
-    ),
-  );
-  const toggleWsGroup = (
-    groupKey: string,
-    label: string,
-    isCollapsed: boolean,
-    alsoClear?: string,
-  ) => {
-    const next = new Set(wsCollapsed());
-    if (isCollapsed) {
-      next.delete(groupKey);
-      if (alsoClear) next.delete(alsoClear);
-    } else {
-      next.add(groupKey);
-      if (alsoClear) next.delete(alsoClear);
-      const open = selected();
-      if (open && (groupKey === `chat:${open}` || chatGroupKey(agents().find((x) => x.id === open)!) === groupKey))
-        flashHint(`hid ${label} — click the header to show it`);
-    }
-    setWsCollapsed(next);
-    try {
-      localStorage.setItem("teapot.wsCollapsed", JSON.stringify([...next]));
-    } catch {
-    }
-  };
-  const basenameOf = (p: string): string => p.replace(/\/+$/, "").split(/[/\\]/).pop() || p;
-  const wsCountLabel = (ws: string): string => {
-    const n = wsChatCounts().get(ws) ?? 0;
-    return `${n} chat${n === 1 ? "" : "s"}`;
-  };
-  const wsChatCounts = createMemo(() => wsChatCountsOf(agents()));
-  const sidebarRows = createMemo(() =>
-    sidebarRowsOf(agents(), treeRows(), wsCollapsed()),
-  );
 
   const FEED_PAGE = 2000;
 
@@ -2044,6 +2021,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
     );
 
   async function select(id: string, push = true, forceSession?: string | null) {
+    setAtDashboard(false);
     const prevId = selected();
     const prevTid = timelineId();
     const prevEvents = events();
@@ -2742,6 +2720,10 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
   }
   window.addEventListener("popstate", () => {
     const sid = pathId();
+    if (!sid) {
+      setAtDashboard(true);
+      return;
+    }
     const owner = masterSessionIndex().get(sid);
     if (owner && (owner !== selected() || sid !== timelineId())) select(owner, false, sid || null);
   });
@@ -2796,7 +2778,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
     } else if (e.key === "t") {
       toggleTerm();
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      const list = treeRows().map((r) => r.a);
+      const list = sessionRows().map((r) => r.a);
       if (list.length === 0) return;
       e.preventDefault();
       const idx = list.findIndex((a) => a.id === selected());
@@ -3352,7 +3334,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
         lastId: localStorage.getItem("teapot.session"),
         hideGhosts: hideGhosts(),
       });
-      if (initial) select(initial.id, false, want || null);
+      if (initial && !atDashboard()) select(initial.id, false, want || null);
     });
     refreshMetrics();
     loadTasks();
@@ -3770,8 +3752,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
   const act = (path: string) =>
     () => selected() && api(`/api/agents/${selected()}${path}`, { method: "POST" }).then(refreshAgents);
 
-  const archiveSelected = async () => {
-    const id = selected();
+  const archiveAgent = async (id: string | null) => {
     if (!id) return;
     const doomed = new Set([id, ...descendantsOf(agents(), id).map((a) => a.id)]);
     const subs = doomed.size - 1;
@@ -3986,249 +3967,175 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
         <div class="leftbarbackdrop" onClick={closeLeft} />
       </Show>
       {}
-      <nav class={"sidebar" + (showLeft() ? " open" : "")}>
-        {}
-        <Show when={narrow()}>
-          <div class="sidehead">
-            <b>agents</b>
-            <button class="iconbtn" title="close the agent list" onClick={closeLeft}>✕</button>
-          </div>
-        </Show>
-        <div class="agent-list">
-          <For each={sidebarRows()}>
-            {(row) => (
-              <>
-              {}
-              <Show when={row.wsHeader !== undefined && row.wsHeader !== ""}>
+              <nav class={"sidebar" + (showLeft() ? " open" : "")}>
+          <Show when={narrow()}>
+            <div class="sidehead">
+              <b>teapot</b>
+              <button class="iconbtn" title="close the agent list" onClick={closeLeft}>✕</button>
+            </div>
+          </Show>
+          <button class="brand-link" title="open the teapot dashboard" onClick={openDashboard}>
+            <span class="brand">🫖 teapot</span>
+            <span class="version">v{__APP_VERSION__}</span>
+            <span class={"conn" + (connLiveNow() ? " ok" : "")} title={connTitleNow()} />
+          </button>
+          <div class="agent-list">
+            <For each={sessionRows()}>
+              {(row) => (
                 <div
-                  class="wsheader"
+                  class={"agent-item" + (row.a.id === selected() ? " sel" : "") + (row.depth > 0 ? " sub-row" : "") + (row.pinned ? " pinned" : "")}
+                  style={row.depth > 0 ? `padding-left:${10 + row.depth * 14}px` : ""}
+                  onClick={() => {
+                    setMenuFor(null);
+                    select(row.a.id);
+                  }}
                   title={
-                    row.wsCollapsedGroup
-                      ? `${row.wsHeader} — collapsed (${wsCountLabel(row.wsHeader!)} hidden). Click to show.`
-                      : (wsChatCounts().get(row.wsHeader!) ?? 0) > 1
-                        ? `${row.wsHeader} — ${wsCountLabel(row.wsHeader!)} in this directory`
-                        : row.wsHeader || ""
+                    row.a.parent
+                      ? (() => {
+                          const named = subAgentDisplayName(row.a.id, personas().map((p) => p.key));
+                          return named
+                            ? `sub-agent of @${row.a.parent} — "${named}"`
+                            : `sub-agent of @${row.a.parent}`;
+                        })()
+                      : `${agentLabelWithId({ id: row.a.id, sessionTitle: row.a.sessionTitle ?? sessionTitles().get(row.a.session ?? "") })} · ${row.a.workspace}`
                   }
-                  onClick={() => toggleWsGroup(`ws:${row.wsHeader}`, basenameOf(row.wsHeader!), row.wsCollapsedGroup === true, row.collapsedVia)}
-                ><span class="wscaret">{row.wsCollapsedGroup ? "▸" : "▾"}</span>
-                {/* a flex item needs min-width: 0 for its text to be able to shrink, otherwise a long directory name
-                    stretches the row and the whole left panel scrolls sideways — the chat name already has this */}
-                <span class="wsname" title={row.wsHeader}>{basenameOf(row.wsHeader!)}</span>
-                  {}
-                  {/**
-                    * The count is a COLLAPSED-state hint, like the sub-agent one below it.
-                    *
-                    * It used to show whenever the directory held more than one chat, so an expanded group carried a
-                    * number nobody needed while its sub-agent rows dropped theirs — "ワーキングディレクトリは常にカウントが
-                    * 出てる / ワークスペース側を展開で消して欲しい".
-                    */}
-                  <Show when={row.wsCollapsedGroup}>
-                    <span class="wscount">{wsChatCounts().get(row.wsHeader!) ?? 0}</span>
-                  </Show>
-                </div>
-              </Show>
-              {}
-              {}
-              <Show when={!row.headerOnly && !row.wsCollapsedGroup}>
-              <div
-                class={"agent-item" + (row.a.id === selected() ? " sel" : "") + (row.depth > 0 ? " sub-row" : "") + (row.chatCollapsedGroup ? " collapsed" : "")}
-                style={row.depth > 0 ? `padding-left:${10 + row.depth * 14}px` : ""}
-                // a COLLAPSED chat must be selectable. What made it read as
-                // unselectable was its APPEARANCE — `opacity: .5` plus
-                // `cursor: default`, so a collapsed parent looked greyed out and
-                // disabled. That was a styling bug, and it is fixed in the CSS:
-                // the name is full-contrast and the row keeps `cursor: pointer`.
-                //
-                // an earlier version of this ALSO expanded the chat on
-                // select. That was my over-correction — the operator's collapse
-                // state is theirs, and forcing it open on every visit made the
-                // sub-agent list impossible to keep out of the way. Clicking the
-                // row now only selects; the CARET is the control that expands,
-                // and both directions remain reversible.
-                onClick={() => select(row.a.id)}
-                title={
-                  row.a.parent
-                    ?
-                      (() => {
-                        const named = subAgentDisplayName(row.a.id, personas().map((p) => p.key));
-                        return named
-                          ? `sub-agent of @${row.a.parent} — "${named}"`
-                          : `sub-agent of @${row.a.parent}`;
-                      })()
-                    : undefined
-                }
-              >
-                {}
-                {}
-                <Show
-                  when={shouldShowCollapseCaret({
-                    isSub: !!row.a.parent,
-                    collapsed: row.chatCollapsedGroup === true,
-                    hasChildren: agents().some((x) => x.parent === row.a.id),
-                  })}
-                  fallback={<span class="caret-spacer" />}
                 >
-                  {(() => {
-                    const isChat = !row.a.parent;
-                    const off = isChat
-                      ? chatCollapsed().has(`chat:${row.a.id}`) || subsCollapsed(row.a.id)
-                      : subsCollapsed(row.a.id);
-                    return (
-                      <span
-                        class="caret"
-                        title={
-                          isChat
-                            ? off
-                              ? `show ${row.a.id}`
-                              : `hide ${row.a.id} and its sub-agents`
-                            : off
-                              ? "expand sub-agents"
-                              : "collapse sub-agents"
-                        }
+                  <Show when={agents().some((x) => x.parent === row.a.id)} fallback={<span class="caret-spacer" />}>
+                    <span
+                      class="caret"
+                      title={subsCollapsed(row.a.id) ? "expand sub-agents" : "collapse sub-agents"}
+                      onClick={(e: MouseEvent) => {
+                        e.stopPropagation();
+                        toggleCollapse(row.a.id);
+                      }}
+                    >{subsCollapsed(row.a.id) ? "▸" : "▾"}</span>
+                  </Show>
+                  <div class="agent-main">
+                    <div class="agent-titlerow">
+                      <span class={`dot ${row.a.status}`} title={row.a.status} />
+                      <span class={"agent-title" + (row.a.workspaceMissing ? " ghost" : "")}>
+                        {agentLabel({ id: row.a.id, sessionTitle: row.a.sessionTitle ?? sessionTitles().get(row.a.session ?? "") })}
+                      </span>
+                      {row.a.workspaceMissing ? <span class="ghosttag" title="workspace missing">👻</span> : null}
+                      <Show when={subtreeUnread(row.a.id) > 0}>
+                        <span class="notifbadge" title={`${subtreeUnread(row.a.id)} unread notification(s)`}>
+                          🔔️{subtreeUnread(row.a.id)}
+                        </span>
+                      </Show>
+                      <Show when={subsCollapsed(row.a.id)}>
+                        {(() => {
+                          const kids = descendantsOf(agents(), row.a.id);
+                          const running = kids.filter((k) => agentIsLive(k)).length;
+                          return kids.length > 0 ? (
+                            <span
+                              class={"subcount" + (running > 0 ? " live" : "")}
+                              title={`${kids.length} sub-agent(s) (${running} active)`}
+                            >
+                              🧩 {kids.length}{running > 0 ? ` · ▶${running}` : ""}
+                            </span>
+                          ) : null;
+                        })()}
+                      </Show>
+                      <Show when={row.a.parent}><span class="subtag">🧩</span></Show>
+                      <Show when={agentTasks(row.a.id).length > 0}>
+                        <span class="mini-cron" title={agentTasks(row.a.id).map((t) => `${t.id}: ${t.schedule}`).join("\n")}>⏰</span>
+                      </Show>
+                      <Show when={row.a.goal.status === "done"}><span class="goaldone" title="goal done">✓</span></Show>
+                      <button
+                        class="rowmenu-btn"
+                        title="session actions"
                         onClick={(e: MouseEvent) => {
                           e.stopPropagation();
-                          if (isChat) {
-                            if (off) {
-                              if (!expandedSubs().has(row.a.id)) {
-                                const next = new Set(expandedSubs());
-                                next.add(row.a.id);
-                                setExpandedSubs(next);
-                                localStorage.setItem("teapot.expandedSubs", JSON.stringify([...next]));
-                              }
-                              if (collapsedSubs().has(row.a.id)) {
-                                const next = new Set(collapsedSubs());
-                                next.delete(row.a.id);
-                                setCollapsedSubs(next);
-                                localStorage.setItem("teapot.collapsed", JSON.stringify([...next]));
-                              }
-                            } else if (expandedSubs().has(row.a.id)) {
-                              const next = new Set(expandedSubs());
-                              next.delete(row.a.id);
-                              setExpandedSubs(next);
-                              localStorage.setItem("teapot.expandedSubs", JSON.stringify([...next]));
-                            }
-                            toggleWsGroup(`chat:${row.a.id}`, row.a.id, off);
-                          } else toggleCollapse(row.a.id);
+                          setMenuFor(menuFor() === row.a.id ? null : row.a.id);
                         }}
-                      >{off ? "▸" : "▾"}</span>
-                    );
-                  })()}
-                </Show>
-                {}
-                <span
-                  class={`dot ${row.a.status}`}
-                  title={
-                    row.a.status === "needs_operator"
-                      ? "waiting for your answer"
-                      : row.a.status === "waiting"
-                        ? "waiting on its own work — resumes by itself"
-                        : row.a.status
-                  }
-                />
-                <span
-                  class={row.a.workspaceMissing ? " ghost" : ""}
-                  title={
-                    row.a.workspaceMissing
-                      ? `workspace not found on disk (${row.a.workspace}) — it will be created when this session runs`
-                      : agentLabelWithId({ id: row.a.id, sessionTitle: row.a.sessionTitle ?? sessionTitles().get(row.a.session ?? "") })
-                  }
-                >{agentLabel({ id: row.a.id, sessionTitle: row.a.sessionTitle ?? sessionTitles().get(row.a.session ?? "") })}</span>
-                {row.a.workspaceMissing ? <span class="ghosttag" title="workspace missing">👻</span> : null}
-                <Show when={subtreeUnread(row.a.id) > 0}>
-                  <span class="notifbadge" title={`${subtreeUnread(row.a.id)} unread notification${subtreeUnread(row.a.id) > 1 ? "s" : ""} (including sub-agents)`}>
-                    🔔️{subtreeUnread(row.a.id)}
-                  </span>
-                </Show>
-                {}
-                {/* The count always shows, collapsed or not — the same rule the workspace header above follows.
-                    Reported: "サブエージェントは展開するとカウントが消えるのに、ワーキングディレクトリは常にカウントが
-                    出てる". Two row kinds, one question ("how much is in here?"), so one behaviour. */}
-                <Show
-                  when={
-                    subsCollapsed(row.a.id) ||
-                    (row.chatCollapsedGroup === true && chatCollapsed().has(`chat:${row.a.id}`))
-                  }
-                >
-                  {(() => {
-                    const kids = descendantsOf(agents(), row.a.id);
-                    const running = kids.filter((k) => agentIsLive(k)).length;
-                    return kids.length > 0 ? (
-                      <span
-                        class={"subcount" + (running > 0 ? " live" : "")}
-                        title={`${kids.length} sub-agent${kids.length > 1 ? "s" : ""} (${running} active)`}
-                      >
-                        🧩 {kids.length}{running > 0 ? ` · ▶${running}` : ""}
-                      </span>
-                    ) : null;
-                  })()}
-                </Show>
-                <Show when={row.a.parent}><span class="subtag">🧩</span></Show>
-                <Show when={agentTasks(row.a.id).length > 0}>
-                  <span class="mini-cron" title={agentTasks(row.a.id).map((t) => `${t.id}: ${t.schedule}`).join("\n")}>⏰</span>
-                </Show>
-                <Show when={row.a.goal.status === "done"}><span class="goaldone" title="goal done">✓</span></Show>
-              </div>
-              </Show>
-              </>
-            )}
-          </For>
-        </div>
-        <div class="sidebar-footer">
-          {}
-          <div class="footer-row" style="justify-content:flex-end">
-            <button
-              class={"iconbtn notifbtn" + (unreadCount() > 0 ? " has-unread" : "")}
-              title={unreadCount() > 0 ? `${unreadCount()} unread notifications` : "notifications"}
-              onClick={(e: MouseEvent) => {
-                e.stopPropagation();
-                setShowNotifs(!showNotifs());
-                if (!showNotifs()) setNotifs((l) => l.map((n) => (n.eventId ? { ...n, read: true } : n)));
-              }}
-            >
-              🔔️<Show when={unreadCount() > 0}><i class="notifdot">{unreadCount()}</i></Show>
-            </button>
-            <IconBtn
-              icon="👻"
-              active={hideGhosts()}
-              title={hideGhosts() ? "show ghost sessions again (👻 workspace missing on disk)" : "hide ghost sessions (👻 — their workspace directory no longer exists)"}
-              onClick={(e) => {
-                e.stopPropagation();
-                const next = !hideGhosts();
-                setHideGhosts(next);
-                localStorage.setItem("teapot.hideGhosts", next ? "1" : "0");
-                if (next && selected() && sel()?.workspaceMissing) {
-                  const firstVisible = agents().find((a) => !a.workspaceMissing);
-                  if (firstVisible) select(firstVisible.id);
-                }
-              }}
-            />
-            <IconBtn icon="＋" title="new agent" onClick={() => { loadCfg(); setShowNew(true); }} />
-            {}
-            <IconBtn icon="⚙️" title="settings" onClick={() => { loadCfg(); setShowCfg(true); }} />
+                      >⋯</button>
+                    </div>
+                    <Show when={!row.a.parent}>
+                      <div class="agent-dir" title={`session directory ${row.a.session}`}>{row.a.session}</div>
+                    </Show>
+                  </div>
+                  <Show when={menuFor() === row.a.id}>
+                    <div class="rowmenu" onClick={(e: MouseEvent) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          togglePin(row.a.id);
+                          setMenuFor(null);
+                        }}
+                      >{row.pinned ? "📌 unpin" : "📌 pin"}</button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuFor(null);
+                          void archiveAgent(row.a.id);
+                        }}
+                      >🗄 archive</button>
+                    </div>
+                  </Show>
+                </div>
+              )}
+            </For>
           </div>
-          <div class="brand-row">
-            <div class="brand">
-              🫖 teapot <span class="version">v{__APP_VERSION__}</span>
-              <span class={"conn" + (connLiveNow() ? " ok" : "")} title={connTitleNow()} />
+          <button
+            class="new-session-btn"
+            onClick={() => {
+              loadCfg();
+              setShowNew(true);
+            }}
+          >＋ new session</button>
+          <div class="schedcal">
+            <div class="schedcal-head">
+              <b>🗓 schedule</b>
+              <span class="muted">{calLabel()}</span>
+              <button type="button" class="iconbtn" title="previous month" onClick={() => shiftCal(-1)}>‹</button>
+              <button type="button" class="iconbtn" title="next month" onClick={() => shiftCal(1)}>›</button>
+              <button type="button" class="iconbtn" title="manage scheduled tasks" onClick={() => openSettings("tasks")}>⚙️</button>
+            </div>
+            <div class="schedcal-week">
+              <For each={["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]}>{(d) => <span>{d}</span>}</For>
+            </div>
+            <div class="schedcal-grid">
+              <For each={calCells()}>
+                {(c) => (
+                  <div class={"calcell" + (c ? "" : " blank") + (c?.today ? " today" : "") + (c?.marked ? " marked" : "")}>
+                    {c ? c.day : ""}
+                  </div>
+                )}
+              </For>
             </div>
           </div>
-          <div class="metrics">
-            <Show when={metrics()}>
-              {}
-              master rss {metrics()!.rssMb}MB · heap {metrics()!.heapUsedMb}MB
-              <Show when={metrics()!.heapTotalMb !== undefined}> · total {metrics()!.heapTotalMb}MB</Show>
-              <Show when={metrics()!.externalMb !== undefined}> · ext {metrics()!.externalMb}MB</Show>
-              <Show when={metrics()!.arrayBuffersMb !== undefined}> · buf {metrics()!.arrayBuffersMb}MB</Show>
-              <br />
-              <Show when={metrics()!.messagesInMemory !== undefined}>
-                msgs {metrics()!.messagesInMemory} in {metrics()!.loadedSessions} loaded session(s)
-                <br />
-              </Show>
-              load1 {metrics()!.loadavg1} · up {Math.floor(metrics()!.uptimeSec / 60)}m
-            </Show>
+          <div class="sidebar-footer">
+            <div class="footer-row" style="justify-content:flex-end">
+              <button
+                class={"iconbtn notifbtn" + (unreadCount() > 0 ? " has-unread" : "")}
+                title={unreadCount() > 0 ? `${unreadCount()} unread notifications` : "notifications"}
+                onClick={(e: MouseEvent) => {
+                  e.stopPropagation();
+                  setShowNotifs(!showNotifs());
+                  if (!showNotifs()) setNotifs((l) => l.map((n) => (n.eventId ? { ...n, read: true } : n)));
+                }}
+              >
+                🔔️<Show when={unreadCount() > 0}><i class="notifdot">{unreadCount()}</i></Show>
+              </button>
+              <IconBtn
+                icon="👻"
+                active={hideGhosts()}
+                title={hideGhosts() ? "show ghost sessions again (👻 workspace missing on disk)" : "hide ghost sessions (👻 — their workspace directory no longer exists)"}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const next = !hideGhosts();
+                  setHideGhosts(next);
+                  localStorage.setItem("teapot.hideGhosts", next ? "1" : "0");
+                  if (next && selected() && sel()?.workspaceMissing) {
+                    const firstVisible = agents().find((a) => !a.workspaceMissing);
+                    if (firstVisible) select(firstVisible.id);
+                  }
+                }}
+              />
+              <IconBtn icon="⚙️" title="settings" onClick={() => openSettings()} />
+            </div>
           </div>
-        </div>
-      </nav>
+        </nav>
 
       {}
       <section class="channel" style={{ "--termh": `${termHeight()}px` } as JSX.CSSProperties}>
@@ -4245,7 +4152,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
           * Everything inside reads the same signals (`sel()`, `events()`), so it updates in place without being
           * rebuilt; the rows are diffed by `<For>` and the element keeps its scroll position.
           */}
-        <Show when={sel()?.id} fallback={<div style="display:grid;place-items:center;height:100%" class="muted">select an agent</div>}>
+        <Show when={!atDashboard() && sel()?.id} fallback={<div style="display:grid;place-items:center;height:100%" class="muted">{atDashboard() ? "" : "select an agent"}</div>}>
           <header class="chan-head" ref={trackChanHead}>
             {}
             <Show when={narrow()}>
@@ -4370,7 +4277,6 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
               </Show>
               <span class="head-sep" aria-hidden="true" />
               {}
-              <IconBtn icon="🗄" title="archive this agent — reversible: it leaves the list but keeps its config and history (restore in ⚙️ settings → archive)" onClick={archiveSelected} />
               <IconBtn icon="⑂" title="fork: branch off the conversation here — try things without disturbing the main line" onClick={forkSelected} />
               <IconBtn icon="⌨" title="terminal (t)" active={termOpen()} onClick={toggleTerm} />
               {}
@@ -5362,42 +5268,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
           </For>
 
           {}
-          <h3 title="cron tasks, all agents — click a row to open that agent. Edit them in ⚙️ settings → scheduled tasks.">
-            ⏰ schedule
-            <Show when={tasks().length > 0}>
-              <span class="muted" style="text-transform:none;letter-spacing:0">· {tasks().length} · all agents</span>
-            </Show>
-          </h3>
-          <Show
-            when={tasks().length > 0}
-            fallback={
-              <div class="sched-empty">
-                <div class="muted">No scheduled tasks yet.</div>
-                <button type="button" class="okbtn" onClick={() => openSettings("tasks")}>⚙️ manage scheduled tasks</button>
-              </div>
-            }
-          >
-            <For each={tasks()}>
-              {(t) => (
-                <div
-                  class={"sched-row" + (t.agent === selected() ? " cur" : "")}
-                  title={`${oneLine(t.prompt, 200)}\nclick to open #${t.agent}`}
-                  onClick={() => select(t.agent ?? "")}
-                >
-                  <div class="sched-top">
-                    <b>{t.id}</b>
-                    <span class="muted">@{t.agent}</span>
-                    <Show when={t.forked}><span title="runs on a forked branch so chatter stays off the main line">⑂</span></Show>
-                  </div>
-                  {}
-                  <div class="sched-meta">
-                    {t.schedule} → next {t.next ? relTime(t.next) : "—"}{t.last ? ` · last ${relTime(t.last)}` : " · never ran"}
-                  </div>
-                  <div class="sched-prompt muted">{oneLine(t.prompt, 90)}</div>
-                </div>
-              )}
-            </For>
-          </Show>
+          
           </>
           )}
         </Show>
@@ -5455,6 +5326,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
       <ConfigModal
         cfg={cfg()}
         initialSection={cfgSection()}
+        metrics={metrics()}
         onClose={() => { setShowCfg(false); setCfgSection(undefined); }}
         announcedOAuth={announcedOAuth}
         skills={agentSkills()}
@@ -5646,10 +5518,15 @@ function NewAgentModal(props: {
   const [err, setErr] = createSignal("");
 
   async function browse(p?: string) {
-    const d = await api(`/api/fs?path=${encodeURIComponent(p ?? dir())}`);
-    setDir(d.path);
-    setParent(d.parent ?? "");
-    setEntries(d.entries ?? []);
+    setErr("");
+    try {
+      const d = await api(`/api/fs?path=${encodeURIComponent(p ?? dir())}`);
+      setDir(d.path);
+      setParent(d.parent ?? "");
+      setEntries(d.entries ?? []);
+    } catch (e) {
+      setErr(String((e as Error).message ?? e));
+    }
   }
   onSettled(() => {
     void browse(dir());
@@ -5683,6 +5560,7 @@ function NewAgentModal(props: {
             <div class="direntry" onClick={() => browse(`${dir()}/${n}`.replace(/\/+/g, "/"))}>📁 {n}</div>
           }</For>
         </div>
+        <Show when={err()}><span class="direrr">{err()}</span></Show>
         <div class="ctlrow" style="gap:10px">
           <label style="flex:1">agent name <input type="text" placeholder="(directory name)" value={name()} onInput={(e) => setName(e.currentTarget.value)} /></label>
           <label style="flex:0 1 auto;min-width:0">provider
@@ -5692,7 +5570,6 @@ function NewAgentModal(props: {
           </label>
           {/* the model is the provider's default at creation and is chosen in the settings once the agent exists (#237) */}
         </div>
-        <Show when={err()}><span style="color:var(--err);font-size:13px">{err()}</span></Show>
         <button type="submit" style="align-self:flex-end">create</button>
       </form>
     </Modal>

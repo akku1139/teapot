@@ -346,6 +346,18 @@ interface CfgShape {
   maxSpawnDepth?: number;
   hasPassword?: boolean;
 }
+export type InfoMetrics = {
+  rssMb: number;
+  heapUsedMb: number;
+  heapTotalMb?: number;
+  externalMb?: number;
+  arrayBuffersMb?: number;
+  messagesInMemory?: number;
+  loadedSessions: number;
+  loadavg1: number;
+  uptimeSec: number;
+};
+
 export function ConfigModal(props: {
   cfg: CfgShape;
   onClose: () => void;
@@ -359,6 +371,7 @@ export function ConfigModal(props: {
     imageResize: { available: boolean; tool: string | null; maxEdge: number; found: { name: string; present: boolean }[] };
     pty: { available: boolean; provider: string | null };
   } | null;
+  metrics?: InfoMetrics | null | undefined;
   theme: {
     themes: () => CustomTheme[];
     activeId: () => string;
@@ -570,7 +583,7 @@ export function ConfigModal(props: {
   };
   const [err, setErr] = createSignal("");
 
-  type Section = "providers" | "runtime" | "appearance" | "mcp" | "tasks" | "archive" | "agents" | "update" | "skills" | "help";
+  type Section = "providers" | "runtime" | "appearance" | "mcp" | "tasks" | "archive" | "agents" | "update" | "skills" | "help" | "info";
   // Only internal callers pass a known Section key (e.g. "tasks"); undefined falls back to default.
   const [section, setSection] = createSignal<Section>((props.initialSection as Section | undefined) ?? "providers");
   /**
@@ -642,6 +655,7 @@ export function ConfigModal(props: {
     { key: "skills", label: "🧠 skills", hint: "reusable playbooks available to the selected session" },
     { key: "help", label: "❔️ help", hint: "keyboard shortcuts and what each toggle does" },
   ];
+  SECTIONS.push({ key: "info", label: "\u2139 info", hint: "version and runtime metrics" });
 
   const agentIds = () => (props.cfg.agents ?? []).map((a) => a.id);
 
@@ -839,6 +853,16 @@ export function ConfigModal(props: {
             </For>
           </nav>
           <div class="cfgpanel">
+        <fieldset class={{ hide: section() !== "info" }}>
+          <legend>info</legend>
+          <div class="infogrid">
+            <div class="inforow"><span>version</span><b>v{__APP_VERSION__}</b></div>
+            <div class="inforow"><span>master rss</span><b>{props.metrics ? `${props.metrics.rssMb}MB` : "n/a"}</b></div>
+            <div class="inforow"><span>heap</span><b>{props.metrics ? `${props.metrics.heapUsedMb}MB` : "n/a"}</b></div>
+            <div class="inforow"><span>sessions</span><b>{props.metrics ? `${props.metrics.messagesInMemory ?? 0} msgs / ${props.metrics.loadedSessions} loaded` : "n/a"}</b></div>
+            <div class="inforow"><span>load / up</span><b>{props.metrics ? `${props.metrics.loadavg1} / ${Math.floor(props.metrics.uptimeSec / 60)}m` : "n/a"}</b></div>
+          </div>
+        </fieldset>
         <fieldset class={{ hide: section() !== "providers" }}>
           <legend>providers</legend>
           {}
