@@ -5862,11 +5862,6 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
         cfg={cfg()}
         initialSection={cfgSection()}
         metrics={metrics()}
-        onOpenSchedule={() => {
-          setShowCfg(false);
-          setCfgSection(undefined);
-          openSchedule();
-        }}
         onClose={() => { setShowCfg(false); setCfgSection(undefined); }}
         announcedOAuth={announcedOAuth}
         skills={agentSkills()}

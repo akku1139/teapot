@@ -2358,7 +2358,6 @@ html[data-bg-image="on"] .bgpreview img { background-color: var(--bg-darkest-sol
 .taskedit-foot .taskcheck { flex-direction: row; align-items: center; gap: var(--space-2); font-size: var(--text-xs); }
 .taskcheck input { margin: 0; }
 .taskedit-foot .okbtn { margin-left: auto; }
-.taskcfglist { display: flex; flex-direction: column; gap: var(--space-1); }
 .direrr { color: var(--err); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .dirlist .direrr { padding: 6px 8px; }
 .infogrid { display: flex; flex-direction: column; gap: 4px; }

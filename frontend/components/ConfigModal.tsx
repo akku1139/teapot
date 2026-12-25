@@ -329,19 +329,6 @@ type McpSrv = {
   enabled?: boolean; args?: string[]; env?: Record<string, string>; headers?: Record<string, string>;
   [k: string]: unknown;
 };
-type TaskRow = {
-  id?: string;
-  name?: string;
-  agent?: string;
-  prompt?: string;
-  schedule?: string;
-  at?: string;
-  enabled?: boolean;
-  next?: string;
-  last?: string;
-  forked?: boolean;
-  [k: string]: unknown;
-};
 type McpState = { name?: string; authorized?: boolean; required?: boolean; lastError?: string; status?: string; tools?: unknown[]; [k: string]: unknown };
 type McpOAuthStatus = OAuthStateLike & { error?: string; lastError?: string; flow?: { phase: string; url?: string; message?: string } };
 interface CfgShape {
@@ -349,7 +336,6 @@ interface CfgShape {
   providers?: Record<string, unknown>;
   defaultProvider?: string;
   agents?: { id?: string; workspace?: string; parent?: string }[];
-  tasks?: TaskRow[];
   mcpServers?: McpSrv[];
   version?: string;
   shortContext?: boolean;
@@ -375,7 +361,6 @@ export type InfoMetrics = {
 export function ConfigModal(props: {
   cfg: CfgShape;
   onClose: () => void;
-  onOpenSchedule?: () => void;
   initialSection?: string | undefined;
   onSaved: () => void;
   announcedOAuth: Set<string>;
@@ -598,8 +583,8 @@ export function ConfigModal(props: {
   };
   const [err, setErr] = createSignal("");
 
-  type Section = "providers" | "runtime" | "appearance" | "mcp" | "tasks" | "archive" | "agents" | "update" | "skills" | "help" | "info";
-  // Only internal callers pass a known Section key (e.g. "tasks"); undefined falls back to default.
+  type Section = "providers" | "runtime" | "appearance" | "mcp" | "archive" | "agents" | "update" | "skills" | "help" | "info";
+  // Only internal callers pass a known Section key; undefined falls back to default.
   const [section, setSection] = createSignal<Section>((props.initialSection as Section | undefined) ?? "providers");
   /**
    * The MCP panel asks the server for its state when it is the visible section.
@@ -662,7 +647,6 @@ export function ConfigModal(props: {
     { key: "providers", icon: "🧦", label: "providers", hint: "endpoints, API keys, default models" },
     { key: "appearance", icon: "🎨", label: "appearance", hint: "theme, custom palettes, background image" },
     { key: "runtime", icon: "⚙️", label: "runtime", hint: "context budget, retries, spawn depth" },
-    { key: "tasks", icon: "⏰", label: "scheduled tasks", hint: "cron prompts run against an agent" },
     { key: "mcp", icon: "🔌", label: "MCP servers", hint: "external tool servers exposed to every agent" },
     { key: "archive", icon: "🗄", label: "archive", hint: "agents you put away — restore or delete for good" },
     { key: "agents", icon: "👥", label: "agents", hint: "what exists (read-only)" },
@@ -1489,38 +1473,6 @@ export function ConfigModal(props: {
             type="button"
             onClick={() => setMcpServers([...mcpServers(), { name: "", url: "", transport: "http", enabled: true }])}
           >+ add MCP server</button>
-        </fieldset>
-
-        <fieldset class={{ hide: section() !== "tasks" }}>
-          <legend>scheduled tasks</legend>
-          <div class="muted" style="font-size:12.5px">
-            Scheduled tasks are managed on the 🗓 schedule page: create, pause/resume, run now, edit, see run history
-            and delete. Agents can also manage them through the built-in <span class="mono">schedule</span> namespace
-            (skill: <span class="mono">scheduled-tasks</span>).
-          </div>
-          <Show when={props.onOpenSchedule}>
-            <button
-              type="button"
-              onClick={() => {
-                revertAppearance();
-                props.onOpenSchedule?.();
-              }}
-            >open schedule page</button>
-          </Show>
-          <Show when={(props.cfg.tasks ?? []).length > 0}>
-            <div class="taskcfglist">
-              <For each={props.cfg.tasks ?? []}>
-                {(t) => (
-                  <div class="cfgrow">
-                    <b>{t.name || t.id}</b>
-                    <span class="muted">
-                      @{t.agent} · {t.at ? `one-shot ${t.at}` : t.schedule} · {t.enabled === false ? "paused" : "active"}
-                    </span>
-                  </div>
-                )}
-              </For>
-            </div>
-          </Show>
         </fieldset>
 
         <fieldset class={{ hide: section() !== "archive" }}>

@@ -2246,6 +2246,10 @@ console.log("deep render ok: feed rows present");
 
     const menu = [...w.document.querySelectorAll(".cfgmenu-item")];
     const panels = [...w.document.querySelectorAll(".cfgpanel fieldset")];
+    if (menu.some((m) => /scheduled tasks/i.test(m.textContent ?? ""))) {
+      console.error("#settings REGRESSION: the settings rail still offers a scheduled tasks section — task management lives on /schedule");
+      process.exit(1);
+    }
     if (menu.length < 2 || panels.length < 2) {
       console.error(`#settings REGRESSION: no section menu (${menu.length} items, ${panels.length} panels)`);
       process.exit(1);
