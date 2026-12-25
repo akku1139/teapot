@@ -2,7 +2,7 @@ import { promises as fs, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { EventLog, readEvents, type TeapotEvent } from "../log/events.ts";
 import { storeImage, resolveImages } from "../log/image-store.ts";
-import { chat, chatStream, type ChatFn, type ChatMessage, type LlmConfig } from "./llm.ts";
+import { chatStream, type ChatFn, type ChatMessage, type LlmConfig } from "./llm.ts";
 import { auditPrompt, parseAuditVerdict } from "./goal-audit.ts";
 import { createCatalog } from "./tool-catalog.ts";
 import { BUILTIN_NAMESPACES } from "../scheduler/schedule-tools.ts";
@@ -4561,7 +4561,7 @@ export class Agent {
     previousSummary?: string,
     signal?: AbortSignal,
   ): Promise<string> {
-    const fn = this.opts.chatFn ?? chat;
+    const fn = this.opts.chatFn ?? chatStream;
     const prefix = this.buildMessages().slice(0, 1 + old.length);
     const instruction = COMPACT_INSTRUCTION + (previousSummary ? UPDATE_INSTRUCTION : "");
     const maxAttempts = 3;
@@ -4574,7 +4574,13 @@ export class Agent {
         if (signal?.aborted) throw Object.assign(new Error("compaction interrupted"), { name: "CompactionInterrupted" });
         try {
           const r = await fn(
-            this.requestConfig({ oneOff: true }),
+            this.requestConfig({
+              oneOff: true,
+              ...(this.opts.reasoningEffort ? { reasoningEffort: this.opts.reasoningEffort } : {}),
+              ...(this.opts.supportedParameters
+                ? { supportedParameters: this.opts.supportedParameters }
+                : {}),
+            }),
             [
               ...prefix,
               {
