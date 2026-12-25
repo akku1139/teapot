@@ -3525,6 +3525,29 @@ console.log("deep render ok: feed rows present");
       );
       process.exit(1);
     }
+    {
+      // leaving to the dashboard unmounts the composer; coming back remounts it with the SAME draft signal,
+      // so the restored text must still be autosized (ref callback), not left at the 1-row default height
+      const brand = w.document.querySelector(".brand-link") as HTMLElement | null;
+      brand?.click();
+      await waitFor("the dashboard to unmount the composer", () => w.location.pathname === "/" && !w.document.querySelector(".composer textarea"), 4_000);
+      const alphaRow = [...w.document.querySelectorAll(".agent-item")].find((el) =>
+        /\balpha\b/.test(el.textContent ?? "")) as HTMLElement | undefined;
+      alphaRow?.click();
+      await waitFor("the composer to remount with the restored draft", () =>
+        w.location.pathname.includes("alpha") &&
+        (w.document.querySelector(".composer textarea") as HTMLTextAreaElement | null)?.value === "DRAFT-ONE", 4_000);
+      const sized = await waitFor("the restored draft to be autosized", () => {
+        const ta = w.document.querySelector(".composer textarea") as HTMLTextAreaElement | null;
+        return !!ta && ta.style.height !== "";
+      }, 4_000);
+      if (!sized) {
+        console.error(
+          "#draft REGRESSION: a draft restored into a remounted composer keeps the default height until typed — the ref callback must autosize it",
+        );
+        process.exit(1);
+      }
+    }
     // leave the box as it was found, so later checks are not typing into a draft
     const box = w.document.querySelector(".composer textarea") as HTMLTextAreaElement | null;
     if (box) {

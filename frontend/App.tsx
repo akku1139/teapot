@@ -3986,6 +3986,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
       if (!shouldWriteComposerValue(imeInProgress)) return;
       if (composerValueChanged(composerEl.value, v)) composerEl.value = v;
       autosizeComposer();
+      requestAnimationFrame(() => autosizeComposer());
     },
   );
   onSettled(() => {
@@ -5206,6 +5207,12 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
                 ref={(el) => {
                   composerEl = el;
                   el.value = draft();
+                  // a draft restored while the composer REMOUNTS (dashboard/schedule -> session) did not
+                  // change the draft signal, so the effect below never runs; size the restored text here
+                  autosizeComposer();
+                  requestAnimationFrame(() => {
+                    if (composerEl === el) autosizeComposer();
+                  });
                 }}
                 rows={1}
                 placeholder={`message #${sel()!.id} — / for commands · paste or 📎 to attach images`}
