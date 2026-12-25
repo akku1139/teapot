@@ -1286,7 +1286,7 @@ html[data-bg-image="on"] .composer form {
 .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fsize { margin-left: auto; color: var(--dim); font-size: var(--text-xs); flex-shrink: 0; }
 .sessrow .k { color: var(--dim); width: 74px; flex-shrink: 0; text-transform: uppercase; font-size: var(--text-xs); letter-spacing: .05em; }
-.ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: left; }
 .modelbox { display: flex; flex-direction: column; gap: var(--space-3); background: var(--bg-darkest); border-radius: var(--radius-lg); padding: 10px; }
 .modelbox select, .modelbox input[type=text] {
   background: var(--bg-mid); border: none; border-radius: var(--radius-md); padding: 6px 8px;
@@ -1575,6 +1575,9 @@ html[data-bg-image="on"] .cfgmenu-item.on {
 
 .cfgrow.archrow { flex-wrap: nowrap; align-items: center; gap: var(--space-4); }
 .archmain { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; flex: 1; }
+.archtitle { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.archtitle b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.archtitle .muted { flex-shrink: 0; }
 .archmain b { font-size: var(--text-sm); }
 .archmain .muted { font-size: var(--text-xs); }
 .archmain .mono { font-size: var(--text-xs); max-width: 100%; }

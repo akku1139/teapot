@@ -1712,6 +1712,7 @@ if (active().length === 0) wake();
     workspace: string;
     archivedAt?: number;
     sessions: number;
+    title?: string;
     parent?: string;
     subs: number;
   }> {
@@ -1720,14 +1721,24 @@ if (active().length === 0) wake();
     const sessionCounts = new Map<string, number>();
     for (const s of this.allSessions()) sessionCounts.set(s.agentId, (sessionCounts.get(s.agentId) ?? 0) + 1);
     return archived
-      .map((a) => ({
-        id: a.id,
-        workspace: a.workspace,
-        ...(a.archivedAt !== undefined ? { archivedAt: a.archivedAt } : {}),
-        sessions: sessionCounts.get(a.id) ?? 0,
-        ...(a.parent && ids.has(a.parent) ? { parent: a.parent } : {}),
-        subs: this.subtreeOf(a.id).filter((s) => ids.has(s.id)).length,
-      }))
+      .map((a) => {
+        const goodTitle = (sid: string | undefined): string | undefined => {
+          if (!sid) return undefined;
+          const raw = this.readSessionTitle(sid);
+          // ensureSessionTitle stores the session id as a placeholder when it had no first prompt
+          return raw && raw !== sid && raw !== a.id ? raw : undefined;
+        };
+        const title = goodTitle(a.session);
+        return {
+          id: a.id,
+          workspace: a.workspace,
+          ...(a.archivedAt !== undefined ? { archivedAt: a.archivedAt } : {}),
+          sessions: sessionCounts.get(a.id) ?? 0,
+          ...(title ? { title } : {}),
+          ...(a.parent && ids.has(a.parent) ? { parent: a.parent } : {}),
+          subs: this.subtreeOf(a.id).filter((s) => ids.has(s.id)).length,
+        };
+      })
       .sort((a, b) => (b.archivedAt ?? 0) - (a.archivedAt ?? 0));
   }
 

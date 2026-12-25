@@ -150,7 +150,7 @@ function apiResponse(url: string) {
   if (u === "/api/archived")
     return {
       agents: [
-        { id: "shelved", workspace: "/tmp/shelved-project", archivedAt: Date.now() - 86_400_000, sessions: 3 },
+        { id: "shelved", workspace: "/tmp/shelved-project", archivedAt: Date.now() - 86_400_000, sessions: 3, title: "GitHubのバグ調査" },
       ],
     };
   if (u === "/api/personas") return { personas: [] };
@@ -2609,6 +2609,30 @@ console.log("deep render ok: feed rows present");
           `#archive REGRESSION: the row does not say how much history is there: ${rowText}`,
         );
         process.exit(1);
+      }
+      if (!rowText.includes("GitHubのバグ調査") || !rowText.includes("(shelved)")) {
+        console.error(
+          `#archive REGRESSION: a titled session must show its title plus (agent id); got ${JSON.stringify(rowText)}`,
+        );
+        process.exit(1);
+      }
+      {
+        const pathEl = row.querySelector(".ellip") as HTMLElement | null;
+        if (!pathEl) {
+          console.error("#archive REGRESSION: the row has no .ellip path line");
+          process.exit(1);
+        }
+        const dir = w.getComputedStyle(pathEl as never).direction;
+        if (dir !== "ltr") {
+          console.error(
+            `#archive REGRESSION: the path line computes direction:${dir} — with rtl the leading ~/ renders at the wrong end ("work/.../~")`,
+          );
+          process.exit(1);
+        }
+        if ((pathEl?.textContent ?? "").trim() !== "~/shelved-project") {
+          console.error(`#archive REGRESSION: the path should read ~/shelved-project, got ${JSON.stringify(pathEl?.textContent)}`);
+          process.exit(1);
+        }
       }
       const restore = row.querySelector(".archrestore");
       const del = row.querySelector("button.danger");

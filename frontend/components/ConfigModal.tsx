@@ -619,6 +619,7 @@ export function ConfigModal(props: {
       workspace: string;
       archivedAt?: number;
       sessions: number;
+      title?: string;
       parent?: string;
       subs?: number;
     }[]
@@ -630,6 +631,7 @@ export function ConfigModal(props: {
         workspace: string;
         archivedAt?: number;
         sessions: number;
+        title?: string;
         parent?: string;
         subs?: number;
       }[];
@@ -1491,7 +1493,10 @@ export function ConfigModal(props: {
               {(a) => (
                 <div class="cfgrow archrow">
                   <div class="archmain">
-                    <b>{a.id}</b>
+                    <div class="archtitle">
+                      <b title={a.title ?? a.id}>{a.title ?? a.id}</b>
+                      <Show when={a.title}><span class="muted">({a.id})</span></Show>
+                    </div>
                     <span class="muted">
                       {a.sessions} session{a.sessions === 1 ? "" : "s"}
                       {(a.subs ?? 0) > 0
