@@ -4185,12 +4185,34 @@ console.log("deep render ok: feed rows present");
 {
   const fail = (msg: string): never => { console.error(`#18 REGRESSION: ${msg}`); process.exit(1); };
   if (w.document.querySelector(".sidebar .schedcal")) fail("the schedule calendar must not sit in the left panel");
+  {
+    // the details panel is session-scoped: it may be open on the session page, but must not keep its column on /schedule
+    const rightbar = () => w.document.querySelector("aside.rightbar") as HTMLElement | null;
+    if (!rightbar()) fail("the right details panel is missing on the session page");
+    if (w.getComputedStyle(rightbar()!).display === "none") {
+      const detailsBtn = [...w.document.querySelectorAll("button[title]")].find((b) =>
+        /toggle details panel/.test(b.getAttribute("title") ?? "")) as HTMLElement | undefined;
+      detailsBtn?.click();
+      await waitFor("the details panel to open", () => w.getComputedStyle(rightbar()!).display !== "none", 4_000);
+    }
+    if (w.getComputedStyle(rightbar()!).display === "none")
+      fail("precondition: the right details panel must be visible before leaving the session");
+  }
   const schedBtn = [...w.document.querySelectorAll(".sidebar-footer button")].find((b) =>
     /scheduled tasks/i.test(b.getAttribute("title") ?? "")) as HTMLElement | undefined;
   if (!schedBtn) fail("no scheduled-tasks button in the left panel footer");
   schedBtn?.click();
   if (!(await waitFor("the schedule page", () => w.location.pathname === "/schedule", 4_000)))
     fail("the footer schedule button must open /schedule");
+  {
+    const rightbar = w.document.querySelector("aside.rightbar") as HTMLElement | null;
+    if (!rightbar) fail("the right details panel is missing after navigation");
+    if (w.getComputedStyle(rightbar).display !== "none")
+      fail(`the session details panel lingers on /schedule (display=${w.getComputedStyle(rightbar).display})`);
+    const backdrop = w.document.querySelector(".rightbarbackdrop") as HTMLElement | null;
+    if (backdrop && w.getComputedStyle(backdrop).display !== "none")
+      fail("the right-panel backdrop lingers on /schedule");
+  }
   if (!(await waitFor("the schedule calendar on its own page", () => !!w.document.querySelector(".schedulepage .schedcal-grid .calcell"), 4_000)))
     fail("the /schedule page renders no calendar");
   const cells = [...w.document.querySelectorAll(".schedulepage .schedcal-grid .calcell:not(.blank)")];

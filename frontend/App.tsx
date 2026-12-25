@@ -4577,7 +4577,14 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
         </div>
       )}
     </Show>
-    <div class={"layout" + (showRight() ? "" : " right-hidden") + (showLeft() ? " left-open" : "")}>
+    <div
+      class={
+        "layout" +
+        (page() === "session" ? "" : " non-session-page") +
+        (showRight() ? "" : " right-hidden") +
+        (showLeft() ? " left-open" : "")
+      }
+    >
       {}
       <Show when={narrow() && showLeft()}>
         <div class="leftbarbackdrop" onClick={closeLeft} />
