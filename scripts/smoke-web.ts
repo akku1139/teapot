@@ -4299,6 +4299,30 @@ console.log("deep render ok: feed rows present");
     const rowText = row()?.textContent ?? "";
     if (!rowText.includes("Daily report") || !rowText.includes("@alpha") || !rowText.includes("every 30m"))
       fail(`the task row must show name, agent and schedule (got ${JSON.stringify(rowText)})`);
+    {
+      // the filter tabs are real: paused hides an enabled task and active hides a paused one
+      appSocket()?.onmessage?.({ data: JSON.stringify({ kind: "tasks", tasks: [{ ...serverTask, enabled: true }, { ...serverTask, id: "paused-one", name: "Paused One", enabled: false }] }) });
+      if (!(await waitFor("two task rows", () => w.document.querySelectorAll(".taskrow").length === 2, 4_000)))
+        fail("the task filter fixture did not render two rows");
+      const filterBtn = (label: string) =>
+        [...w.document.querySelectorAll(".taskfilter-btn")].find((b) => (b.textContent ?? "").trim().startsWith(label)) as
+          | HTMLElement
+          | undefined;
+      filterBtn("paused")?.click();
+      if (!(await waitFor("only the paused task", () => w.document.querySelectorAll(".taskrow").length === 1 &&
+        /Paused One/.test(w.document.querySelector(".taskrow")?.textContent ?? ""), 4_000)))
+        fail("the paused filter must show only paused tasks");
+      filterBtn("active")?.click();
+      if (!(await waitFor("only the active task", () => w.document.querySelectorAll(".taskrow").length === 1 &&
+        /Daily report/.test(w.document.querySelector(".taskrow")?.textContent ?? ""), 4_000)))
+        fail("the active filter must show only enabled tasks");
+      filterBtn("all")?.click();
+      if (!(await waitFor("all task rows", () => w.document.querySelectorAll(".taskrow").length === 2, 4_000)))
+        fail("the all filter must restore every task row");
+      appSocket()?.onmessage?.({ data: JSON.stringify({ kind: "tasks", tasks: [serverTask] }) });
+      if (!(await waitFor("one task row after the filter check", () => w.document.querySelectorAll(".taskrow").length === 1, 4_000)))
+        fail("the task fixture did not return to one row");
+    }
     if (!rowText.includes("active")) fail("an enabled task must read active");
     if (!row()?.querySelector(".taskruns summary")) fail("a task with runs must show its history");
     const actBtn = (title: string) =>
