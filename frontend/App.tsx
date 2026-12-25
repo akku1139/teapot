@@ -154,6 +154,8 @@ interface FeConfig {
   defaultProvider?: string;
   needsSetup?: boolean;
   homeDir?: string;
+  version?: string;
+  configPath?: string;
   [k: string]: unknown;
 }
 interface Agent {
@@ -1849,6 +1851,95 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
     ),
   );
   const activeTaskCount = () => tasks().filter((t) => t.enabled !== false).length;
+
+  const dashboardPage = () => {
+    const rows = sessionRows();
+    const m = metrics();
+    const c = cfg();
+    const agentsNow = agents();
+    const running = agentsNow.filter((a) => a.live || a.status === "running").length;
+    const needs = agentsNow.filter((a) => a.status === "needs_operator" || a.status === "error").length;
+    const queued = agentsNow.reduce((n, a) => n + (a.pendingPrompts ?? 0), 0);
+    const tok = (n?: number) => (typeof n === "number" && n > 0 ? `${Math.round(n / 1000)}k` : "—");
+    const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() || p;
+    const statusClass = (a: Agent) =>
+      a.live || a.status === "running" ? "run" : a.status === "waiting" ? "wait" : a.status === "needs_operator" || a.status === "error" ? "crit" : "idle";
+    const uptime = m ? `${Math.floor(m.uptimeSec / 3600)}h ${Math.floor((m.uptimeSec % 3600) / 60)}m` : "n/a";
+    const tiles = [
+      { label: "uptime", value: uptime },
+      { label: "master rss", value: m ? `${m.rssMb}MB` : "n/a" },
+      { label: "heap", value: m ? `${m.heapUsedMb}MB` : "n/a" },
+      { label: "messages", value: m ? String(m.messagesInMemory ?? 0) : "n/a" },
+      { label: "logs loaded", value: m ? String(m.loadedSessions) : "n/a" },
+      { label: "load avg", value: m ? String(m.loadavg1) : "n/a" },
+    ];
+    return (
+      <div class="dashpage">
+        <header class="dashhero">
+          <div>
+            <h1>teapot overview</h1>
+            <div class="muted">runtime, configuration and loaded agent sessions</div>
+          </div>
+          <div class="dashver">v{c.version ?? "—"}</div>
+        </header>
+
+        <div class="dashmetrics">
+          <For each={tiles}>{(t) => (
+            <div class="dashmetric"><span>{t.label}</span><b>{t.value}</b></div>
+          )}</For>
+        </div>
+
+        <div class="dashgrid">
+          <section class="dashcard dashsys">
+            <div class="dashcard-head">
+              <b>system</b>
+              <span class="muted">config paths</span>
+            </div>
+            <div class="inforow"><span>config file</span><b class="mono" title={c.configPath}>{c.configPath ?? "—"}</b></div>
+            <div class="inforow"><span>home</span><b>{c.homeDir ?? "—"}</b></div>
+            <div class="inforow"><span>default provider</span><b>{c.defaultProvider ?? "—"}</b></div>
+          </section>
+
+          <section class="dashcard dashagents">
+            <div class="dashcard-head">
+              <b>loaded sessions</b>
+              <span class="muted">{agentsNow.length} agents · {running} running · {needs} needs · {queued} queued</span>
+            </div>
+            <Show
+              when={rows.length > 0}
+              fallback={<div class="dashempty muted">no loaded agents — use ＋ new session from the sidebar.</div>}
+            >
+              <div class="dashagentlist">
+                <For each={rows}>{(r) => {
+                  const a = r.a;
+                  const cls = statusClass(a);
+                  return (
+                    <button
+                      type="button"
+                      class="dashagent"
+                      style={`padding-left:${14 + r.depth * 14}px`}
+                      title={`${a.workspace}${a.statusReason ? ` — ${a.statusReason}` : ""}`}
+                      onClick={() => { void select(a.id); }}
+                    >
+                      <span class="dashagent-top">
+                        <span class="dashagent-title">{a.sessionTitle || a.id}{r.pinned ? " 📌" : ""}</span>
+                        <span class={`dashagent-status ${cls}`}>{a.live ? "live" : a.status}</span>
+                      </span>
+                      <span class="dashagent-sub">{a.id}{a.session && a.session !== a.id ? ` · ${a.session}` : ""}{a.parent ? ` · sub of ${a.parent}` : ""}</span>
+                      <span class="dashagent-meta">
+                        @{a.provider ?? c.defaultProvider ?? "?"}/{a.model} · {baseName(a.workspace)} · ctx {tok(a.ctx?.usedTokens)}
+                        {a.ctx?.compacting ? ` · ${a.ctx.compacting}` : ""} · q {a.pendingPrompts ?? 0}{a.bgRunning ? ` · bg ${a.bgRunning}` : ""}
+                      </span>
+                    </button>
+                  );
+                }}</For>
+              </div>
+            </Show>
+          </section>
+        </div>
+      </div>
+    );
+  };
 
   const schedulePage = () => (
     <div class="schedulepage">
@@ -4772,7 +4863,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
           */}
         <Show when={page() === "session" && sel()?.id} fallback={
           page() === "dashboard" ? (
-            <div style="display:grid;place-items:center;height:100%" class="muted"></div>
+            dashboardPage()
           ) : page() === "schedule" ? (
             schedulePage()
           ) : (

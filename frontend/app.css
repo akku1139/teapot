@@ -2410,3 +2410,34 @@ html[data-bg-image="on"] .bgpreview img { background-color: var(--bg-darkest-sol
 .infogrid { display: flex; flex-direction: column; gap: 4px; }
 .inforow { display: flex; gap: 10px; justify-content: space-between; max-width: 420px; font-size: var(--text-sm); }
 .inforow span { color: var(--dim); }
+.dashpage { height: 100%; overflow-y: auto; padding: var(--space-7); display: flex; flex-direction: column; align-items: center; gap: var(--space-6); }
+.dashhero, .dashmetrics, .dashgrid { width: min(1180px, 100%); }
+.dashhero { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); flex-wrap: wrap; }
+.dashhero h1 { margin: 0; font-size: var(--text-xl); line-height: 1.2; font-weight: 650; letter-spacing: -.01em; }
+.dashhero .muted { font-size: var(--text-sm); margin-top: var(--space-2); }
+.dashver { color: var(--dim); font-size: var(--text-sm); background: var(--bg-mid); border-radius: var(--radius-pill); padding: var(--space-2) var(--space-4); }
+.dashmetrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); }
+.dashmetric { background: var(--bg-mid); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dashmetric span { color: var(--dim); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .05em; }
+.dashmetric b { font-size: var(--text-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashgrid { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.dashcard { background: var(--bg-mid); border-radius: var(--radius-xl); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.dashcard-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+.dashcard-head b { font-size: var(--text-lg); font-weight: 650; }
+.dashcard-head .muted { font-size: var(--text-xs); }
+.dashsys .inforow b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashagents { gap: var(--space-3); }
+.dashagentlist { display: flex; flex-direction: column; gap: var(--space-3); }
+.dashagent { width: 100%; height: auto; text-align: left; background: var(--bg-darkest); border: none; color: var(--fg); border-radius: var(--radius-lg); padding: var(--space-4) var(--space-5); cursor: pointer; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: var(--space-2); font: inherit; white-space: normal; }
+.dashagent:hover { background: var(--bg-dark); }
+.dashagent-top { width: 100%; display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.dashagent-title { font-weight: 600; font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dashagent-sub { width: 100%; color: var(--dim); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dashagent-status { margin-left: auto; flex-shrink: 0; font-size: var(--text-xs); border-radius: var(--radius-pill); padding: 2px var(--space-4); background: var(--bg-light); color: var(--dim); white-space: nowrap; }
+.dashagent-status.run { color: var(--ok); }
+.dashagent-status.wait { color: var(--warn); }
+.dashagent-status.crit { color: var(--err); }
+.dashagent-meta { width: 100%; color: var(--dim); font-size: var(--text-xs); line-height: 1.45; overflow-wrap: anywhere; }
+.dashempty { font-size: var(--text-sm); padding: var(--space-6); text-align: center; background: var(--bg-darkest); border-radius: var(--radius-lg); line-height: 1.6; }
+@media (max-width: 960px) { .dashgrid { grid-template-columns: 1fr; } }
+@media (max-width: 620px) { .dashpage { padding: var(--space-5); } .dashcard { padding: var(--space-5); } }

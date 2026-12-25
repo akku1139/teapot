@@ -3531,6 +3531,12 @@ console.log("deep render ok: feed rows present");
       const brand = w.document.querySelector(".brand-link") as HTMLElement | null;
       brand?.click();
       await waitFor("the dashboard to unmount the composer", () => w.location.pathname === "/" && !w.document.querySelector(".composer textarea"), 4_000);
+      await waitFor("the dashboard overview", () => !!w.document.querySelector(".dashpage"), 4_000);
+      const dash = w.document.querySelector(".dashpage") as HTMLElement | null;
+      if (!dash || !/loaded sessions/i.test(dash.textContent ?? "") || !/alpha/i.test(dash.textContent ?? "")) {
+        console.error("#draft REGRESSION: the dashboard must render loaded session info from live agents");
+        process.exit(1);
+      }
       const alphaRow = [...w.document.querySelectorAll(".agent-item")].find((el) =>
         /\balpha\b/.test(el.textContent ?? "")) as HTMLElement | undefined;
       alphaRow?.click();
