@@ -606,8 +606,9 @@ export class Master {
       for (const a of this.agents.values()) a.updateOptions({ progressMinChars: patch.progressMinChars });
     }
     if (patch.contextTokenBudget !== undefined) {
-      this.config.contextTokenBudget =
-        (patch.contextTokenBudget ?? 0) > 0 ? patch.contextTokenBudget! : undefined;
+      const budget = (patch.contextTokenBudget ?? 0) > 0 ? patch.contextTokenBudget! : undefined;
+      this.config.contextTokenBudget = budget;
+      for (const a of this.agents.values()) a.applyConfiguredCompactBudget(budget);
     }
     if (patch.maxSpawnDepth !== undefined) this.config.maxSpawnDepth = patch.maxSpawnDepth;
     if (patch.mcpServers !== undefined) this.config.mcpServers = patch.mcpServers;
@@ -615,12 +616,29 @@ export class Master {
       this.config.shortContext = patch.shortContext;
       for (const a of this.agents.values()) a.updateOptions({ shortContext: patch.shortContext });
     }
-    if (patch.maxTurnsPerRound !== undefined) this.config.maxTurnsPerRound = patch.maxTurnsPerRound;
-    if (patch.onError !== undefined) this.config.onError = patch.onError;
-    if (patch.retryDelayMs !== undefined) this.config.retryDelayMs = patch.retryDelayMs;
+    if (patch.maxTurnsPerRound !== undefined) {
+      this.config.maxTurnsPerRound = patch.maxTurnsPerRound;
+      for (const a of this.agents.values()) a.updateOptions({ maxTurnsPerRound: patch.maxTurnsPerRound });
+    }
+    if (patch.onError !== undefined) {
+      this.config.onError = patch.onError;
+      for (const a of this.agents.values()) a.updateOptions({ onError: patch.onError });
+    }
+    if (patch.retryDelayMs !== undefined) {
+      this.config.retryDelayMs = patch.retryDelayMs;
+      for (const a of this.agents.values()) a.updateOptions({ retryDelayMs: patch.retryDelayMs });
+    }
     if (patch.contextWindowTokens !== undefined) {
-      this.config.contextWindowTokens =
-        (patch.contextWindowTokens ?? 0) > 0 ? patch.contextWindowTokens! : undefined;
+      const win = (patch.contextWindowTokens ?? 0) > 0 ? patch.contextWindowTokens! : undefined;
+      this.config.contextWindowTokens = win;
+      for (const [id, a] of this.agents) {
+        const ac = this.config.agents.find((x) => x.id === id);
+        const effective = ac?.contextWindowTokens ?? win ?? 0;
+        a.updateOptions({ contextWindowTokens: effective });
+        if (!a.compactBudgetIsManual) {
+          a.updateOptions({ contextTokenBudget: effective > 0 ? Math.round(effective * 0.75) : 96_000 });
+        }
+      }
     }
     /**
      * No `this.raw[...] = v` loop here — `saveConfig()` owns the mirror now (see its `mirrored` list).

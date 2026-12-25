@@ -43,6 +43,9 @@ export type AgentSettableOptions = Pick<
   | "supportedEfforts"
   | "contextWindowTokens"
   | "contextTokenBudget"
+  | "maxTurnsPerRound"
+  | "onError"
+  | "retryDelayMs"
 >;
 
 /**
@@ -845,6 +848,17 @@ export class Agent {
 
   get compactBudgetIsManual(): boolean {
     return this.manualCompactBudget;
+  }
+
+  applyConfiguredCompactBudget(budget?: number | null): void {
+    const b = budget && budget > 0 ? budget : undefined;
+    this.manualCompactBudget = b !== undefined;
+    if (b !== undefined) {
+      this.opts.contextTokenBudget = b;
+      return;
+    }
+    const w = this.opts.contextWindowTokens;
+    if (w) this.opts.contextTokenBudget = Math.round(w * 0.75);
   }
 
   private contextSizeForBudgeting(): number {

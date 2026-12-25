@@ -14,7 +14,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { request as httpRequest } from "node:http";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { Master } from "../src/master.ts";
 import { buildApp, serveApp } from "../src/server/api.ts";
 import { freePort } from "./helpers/free-port.ts";
@@ -68,6 +68,55 @@ test("PUT /api/config persists the fields it validates (context window, rounds, 
     assert.equal(raw.contextWindowTokens, 200_000, "the value survives a restart");
   } finally {
     await server.close();
+  }
+});
+
+test("updateConfig applies runtime settings to live agents without a restart", async () => {
+  const dataDir = mkdtempInRootSync("cfg-live-");
+  const ws = `${dataDir}/ws`;
+  mkdirSync(ws, { recursive: true });
+  const okReply = async () => ({ message: { role: "assistant" as const, content: "ok" } });
+  const m = new Master(
+    {
+      port: 0,
+      dataDir,
+      llm: LLM,
+      providers: {},
+      agents: [{ id: "a1", workspace: ws, provider: "p", session: "a1", chatFn: okReply }],
+    } as never,
+    `${dataDir}/config.json`,
+  );
+  await m.addAgent({ id: "a1", workspace: ws, session: "a1", chatFn: okReply } as never);
+  try {
+    const a = m.agents.get("a1")!;
+    assert.equal(a.snapshot().ctx.compactAtIsManual, false, "precondition: derived budget");
+
+    m.updateConfig({
+      contextWindowTokens: 200_000,
+      contextTokenBudget: 50_000,
+      maxTurnsPerRound: 9,
+      onError: "retry" as const,
+      retryDelayMs: 1_234,
+    });
+
+    const ctx = a.snapshot().ctx;
+    assert.equal(ctx.window, 200_000, "context window must reach the live agent");
+    assert.equal(ctx.compactAt, 50_000, "configured compact budget must reach the live agent");
+    assert.equal(ctx.compactAtIsManual, true, "an explicit budget is manual");
+
+    const opts = (a as unknown as {
+      opts: { maxTurnsPerRound?: number; onError?: string; retryDelayMs?: number };
+    }).opts;
+    assert.equal(opts.maxTurnsPerRound, 9, "maxTurnsPerRound must reach the live agent");
+    assert.equal(opts.onError, "retry", "onError must reach the live agent");
+    assert.equal(opts.retryDelayMs, 1_234, "retryDelayMs must reach the live agent");
+
+    m.updateConfig({ contextTokenBudget: null });
+    const cleared = a.snapshot().ctx;
+    assert.equal(cleared.compactAtIsManual, false, "clearing the budget returns to derived mode");
+    assert.equal(cleared.compactAt, 150_000, "cleared budget re-derives from the live window");
+  } finally {
+    await m.stopAllAgents(100).catch(() => {});
   }
 });
 
