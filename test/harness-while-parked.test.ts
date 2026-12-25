@@ -97,3 +97,68 @@ test("harness traffic while parked on ask_operator neither unparks nor shows; he
     }
   });
 });
+
+test("a stream-cut recovery does not inject a nudge after ask_operator parks (#278)", async () => {
+  await useTempDirs(["hd-", "hdb-"], async ([ws, sd]) => {
+    let calls = 0;
+    const agent = new Agent({
+      id: "hd",
+      workspace: ws!,
+      sessionDir: sd!,
+      autoContinue: false,
+      continueDelayMs: 5,
+      llm: { baseUrl: "http://x", apiKey: "k", model: "m" } as never,
+      chatFn: async () => {
+        calls += 1;
+        if (calls === 1) {
+          return {
+            message: {
+              role: "assistant" as const,
+              content: "",
+              tool_calls: [
+                {
+                  id: "q1",
+                  type: "function" as const,
+                  function: { name: "ask_operator", arguments: JSON.stringify({ question: "A or B?" }) },
+                },
+              ],
+            },
+          };
+        }
+        return { message: { role: "assistant" as const, content: "done" } };
+      },
+    } as never) as InstanceType<typeof Agent>;
+
+    try {
+      await agent.init();
+      // Simulate the repetition detector having armed the stream-cut recovery before the
+      // ask_operator tool call parked the loop. The reported log had exactly this race.
+      (agent as unknown as { degenerateOutput: boolean }).degenerateOutput = true;
+      agent.enqueuePrompt("go", "user");
+      agent.start("t");
+
+      const deadline = Date.now() + 5000;
+      let events: Awaited<ReturnType<typeof readEvents>> = [];
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 25));
+        events = await readEvents(`${sd}/chat.jsonl`);
+        if (events.some((e) => e.type === "question")) break;
+      }
+      const q = (await readEvents(`${sd}/chat.jsonl`)).find((e) => e.type === "question");
+      assert.ok(q, "the question must be recorded");
+      const qSeq = q!.seq;
+      assert.equal((agent as unknown as { awaitingUser: boolean }).awaitingUser, true, "parked on the question");
+
+      await new Promise((r) => setTimeout(r, 180));
+      events = await readEvents(`${sd}/chat.jsonl`);
+      const nudges = events.filter(
+        (e) => e.type === "prompt" && e.seq > qSeq && String((e.data as { source?: string }).source ?? "") === "harness",
+      );
+      assert.equal(nudges.length, 0, `no stream-cut/auto-continue harness prompt may speak to a parked question: ${JSON.stringify(nudges.map((e) => String((e.data as { text?: string }).text ?? "").slice(0, 80)))}`);
+      assert.equal(calls, 1, "the parked turn must not request another model completion");
+      assert.equal((agent as unknown as { awaitingUser: boolean }).awaitingUser, true, "still parked");
+    } finally {
+      await agent.dispose();
+    }
+  });
+});

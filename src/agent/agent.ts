@@ -2314,6 +2314,9 @@ export class Agent {
         this.consecutiveApiErrors = 0;
         const turnsAtStart = this.stats.turns;
         let finished = await this.runTurnsUntilIdle();
+        // A parked ask_operator question owns the turn: never run outer-loop auto-continue,
+        // progress-report, context-claim or idle nudges until the operator answer unparks start().
+        if (this.awaitingUser) break;
         const cap = Math.max(0, this.opts.maxTurnsPerRound ?? 200);
         if (!finished && cap > 0 && this.stats.turns - turnsAtStart >= cap && !this.stopRequested) {
           await this.log.append("system_note", this.currentSession, this.currentBranch, {
@@ -2548,6 +2551,13 @@ export class Agent {
         this.nudgedAtTurn = this.stats.turns + 1;
       } catch (err) {
         const name = (err as Error).name;
+        // A parked question outranks stream recovery: ask_operator throws WaitForUser after setting
+        // awaitingUser. The degenerate-cut race used to swallow that and inject a harness nudge into
+        // the parked turn (#278).
+        if (name === "WaitForUser" || this.awaitingUser) {
+          this.degenerateOutput = false;
+          break;
+        }
         /**
          * A loop we cut off is ASSISTED, not fatal: tell the model what happened and let it continue.
          *
