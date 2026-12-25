@@ -1055,7 +1055,6 @@ export class Agent {
   private sessionStatePromise?: Promise<void> | undefined;
   private loadSessionState(): Promise<void> {
     this.sessionStatePromise ??= (async () => {
-      await this.migrateMemoryToAgentScope();
       await this.migrateGoalFromWorkspace();
       this.goal = (await this.readGoalStore()) ?? this.goal;
       this.todo = await fs.readFile(this.todoFile, "utf8").catch(() => "");
@@ -1187,12 +1186,6 @@ export class Agent {
   }
 
   private get memoryFile(): string {
-    const perSession = path.join(this.opts.sessionDir, "memory.md");
-    const parent = path.dirname(this.opts.sessionDir);
-    return path.basename(parent) === "sessions" ? path.join(parent, "memory.md") : perSession;
-  }
-
-  private get legacyMemoryFile(): string {
     return path.join(this.opts.sessionDir, "memory.md");
   }
 
@@ -1233,32 +1226,6 @@ export class Agent {
       from: "GOAL.md",
       to: this.goalFile,
     });
-  }
-
-  private async migrateMemoryToAgentScope(): Promise<void> {
-    const from = this.legacyMemoryFile;
-    const to = this.memoryFile;
-    if (from === to) return;
-    let legacy: string;
-    try {
-      legacy = (await fs.readFile(from, "utf8")).trim();
-    } catch {
-      return;
-    }
-    if (!legacy) {
-      await fs.rm(from, { force: true }).catch(() => {});
-      return;
-    }
-    try {
-      const existing = (await fs.readFile(to, "utf8").catch(() => "")).trim();
-      const merged =
-        (existing ? `${existing}\n` : "") +
-        `<!-- migrated from session ${path.basename(this.opts.sessionDir)} -->\n${legacy}\n`;
-      await fs.writeFile(to, merged, "utf8");
-      await fs.rm(from, { force: true });
-      console.log(`[teapot] memory: migrated ${legacy.length} bytes to ${path.basename(to)} (agent scope)`);
-    } catch {
-    }
   }
 
   private async spliceSubForkPrefix(

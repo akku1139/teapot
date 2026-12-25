@@ -347,15 +347,11 @@ test("the prompt tells the model to write AND search, since nothing is injected 
 });
 
 /**
- * The notes must outlive the SESSION, not just the turn.
- *
- * MEASURED before this: memory.md lived inside `sessionDir`, so minting a new session for an
- * agent silently orphaned everything it had learned. Across this machine, 66 agents had more
- * than one session (median 6) and only 5 had notes in any of them — the notes were written and
- * then abandoned the next time a session was created. A "durable note" that dies with the
- * timeline is not durable, and it is why the memory system looked useless.
+ * Memory is session-local. The old shared `sessions/memory.md` merge is abolished; an existing
+ * merged file is left on disk as an archive, but the harness never reads, writes, migrates or
+ * splits it, and new notes stay in the writing session's directory.
  */
-test("notes survive a NEW session for the same agent (#48)", async () => {
+test("memory stays session-local and never uses the abolished shared file", async () => {
   const root = mkdtempInRootSync("memsess-");
   // the real layout: sessions/<agent>-<hex>/  — the per-session dirs sit one level down
   // the REAL layout Master mints: <root>/sessions/<agent>-<hex>. The agent-scope rule keys on
@@ -391,9 +387,10 @@ test("notes survive a NEW session for the same agent (#48)", async () => {
   a1.start("t");
   await a1.settled().catch(() => {});
 
-  // PRECONDITION: the note was written somewhere, or the check below proves nothing
-  const agentWide = path.join(root, "sessions", "memory.md");
-  assert.ok(fs.existsSync(agentWide), "the note must live at agent scope, above the session dirs");
+  const localNote = path.join(s1, "memory.md");
+  const sharedNote = path.join(root, "sessions", "memory.md");
+  assert.ok(fs.existsSync(localNote), "the note must live in the writing session's memory.md");
+  assert.ok(!fs.existsSync(sharedNote), "the abolished shared sessions/memory.md must not be created");
 
   // session 2 is a DIFFERENT session dir for the same agent — it must see the note, via the
   // same tool the model would call (driven through the loop, as every other test here does)
@@ -421,8 +418,8 @@ test("notes survive a NEW session for the same agent (#48)", async () => {
   await a2.settled().catch(() => {});
 
   assert.ok(
-    replies2.join("\n").includes("THE WIDGET IS MADE OF TIN"),
-    `a new session must still see the agent's notes; got: ${JSON.stringify(replies2.join("\n").slice(0, 200))}`,
+    !replies2.join("\n").includes("THE WIDGET IS MADE OF TIN"),
+    `session-local memory must not cross into another session; got: ${JSON.stringify(replies2.join("\n").slice(0, 200))}`,
   );
 
 });
@@ -445,13 +442,13 @@ test("the prompt carries a bounded DIGEST of the notes — names, not contents (
   const root = mkdtempInRootSync("memds-");
   const sd = path.join(root, "sessions", "alpha-a1b2c3d4");
   fs.mkdirSync(sd, { recursive: true });
-  // agent-scoped, so the digest sees it
+  // session-local memory, so the digest sees it
   // BULLETS, not plain lines: a bullet IS included in the digest, so an unbounded
   // builder really does dump these. Plain continuation lines are skipped by design,
   // which made an earlier version of this test pass while the budget was ignored.
   const long = Array.from({ length: 200 }, (_, i) => `- BODY-BULLET-${i} ${"x".repeat(60)}`).join("\n");
   fs.writeFileSync(
-    path.join(root, "sessions", "memory.md"),
+    path.join(sd, "memory.md"),
     `# Project alpha\n\n## Build\nrun pnpm build\n\n## Gotchas\nthe cache lies\n\n${long}\n`,
   );
 
@@ -510,8 +507,8 @@ test("a harvested lesson carries READABLE provenance (#48)", async () => {
     await (agent as unknown as { harvestLessons(s: string): Promise<void> }).harvestLessons(
       "## Durable lessons\n- the cache lies after a rename\n",
     );
-    // agent-scoped: one level up from the session dirs, i.e. <root>/sessions/memory.md
-    const written = fs.readFileSync(path.join(root, "sessions", "memory.md"), "utf8");
+    // session-local memory.md beside the session log
+    const written = fs.readFileSync(path.join(sd, "memory.md"), "utf8");
     assert.match(written, /^## lessons from compaction/m, "the heading must say it came from a compaction");
     assert.match(written, /^_from: session alpha-a1b2c3d4/m, "and name the session it came from");
     assert.doesNotMatch(written, /^<!--/, "as text the model can read, not an HTML comment it cannot");
@@ -532,7 +529,7 @@ test("a search hit shows the heading and provenance it belongs to (#48)", async 
   fs.mkdirSync(sd, { recursive: true });
   // a line that is meaningless without its heading
   fs.writeFileSync(
-    path.join(root, "sessions", "memory.md"),
+    path.join(sd, "memory.md"),
     "## Build\nrun pnpm build\n\n## Gotchas\n_the cache lies_\n\n## lessons from compaction 2026-01-02 03:04\n_from: session alpha-old, branch br0\n- the cache lies after a rename\n",
   );
   const seen: string[] = [];
@@ -567,18 +564,7 @@ test("a search hit shows the heading and provenance it belongs to (#48)", async 
   }
 });
 
-test("memory scope is decided by STRUCTURE, not by a random temp suffix (#48)", async () => {
-  /**
-   * The agent-scope rule used to test the basename against `/-[0-9a-f]{6,}$/` — "looks like
-   * `<agent>-<hex>`". MEASURED: `mkdtemp` suffixes are six alphanumerics, so ~0.2% of them are
-   * all-hex and match. That made the file's LOCATION depend on a random temp name, and it is why
-   * `read_memory(query) returns only the matching lines` failed in CI while passing locally: one
-   * fixture's random suffix was hex, so its notes landed in the shared agent-wide file and a
-   * sibling test could see them.
-   *
-   * The rule is now structural: a `sessions/` parent means "one level down from the agent".
-   * These two dirs differ ONLY in that structure, so the assertion cannot pass by luck.
-   */
+test("memoryFile is always session-local, even under a sessions/ directory", async () => {
   const mk = async (root: string, sd: string) => {
     const a = new Agent({
       id: "alpha",
@@ -597,11 +583,11 @@ test("memory scope is decided by STRUCTURE, not by a random temp suffix (#48)", 
   const under = path.join(root, "sessions", "alpha-a1b2c3");
   fs.mkdirSync(under, { recursive: true });
   const a1 = await mk(root, under);
-  assert.equal(a1.memoryFile, path.join(root, "sessions", "memory.md"), "agent-scoped");
+  assert.equal(a1.memoryFile, path.join(under, "memory.md"), "session-local under sessions/");
 
   // (b) NOT under sessions/, but with a suffix that still looks like a session
   const outside = path.join(root, "alpha-a1b2c3");
   fs.mkdirSync(outside, { recursive: true });
   const a2 = await mk(root, outside);
-  assert.equal(a2.memoryFile, path.join(outside, "memory.md"), "session-scoped: no sessions/ parent");
+  assert.equal(a2.memoryFile, path.join(outside, "memory.md"), "session-local outside sessions/ too");
 });
