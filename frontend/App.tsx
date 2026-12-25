@@ -5966,6 +5966,7 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
            * against a list that does not contain the agent yet, which is how the URL ended up as the agent id.
            */
           setAgents((prev) => mergeAgentSnapshots(prev, [created as never]));
+          void refreshSessionIndex(true);
           select(created.id);
         }}
       />

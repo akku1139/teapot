@@ -1616,7 +1616,11 @@ if (active().length === 0) wake();
         const st = statSync(path.join(dirPath, "chat.jsonl"));
         m = st.mtimeMs;
         size = st.size;
-      } catch {  }
+      } catch {
+        try {
+          m = statSync(path.join(dirPath, "session.json")).mtimeMs;
+        } catch {  }
+      }
       // from the config map — no second per-directory read
       const title = owner ? this.readSessionTitle(d) ?? undefined : undefined;
       const activity = this.config.sessionActivity?.[d];
