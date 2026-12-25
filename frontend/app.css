@@ -315,6 +315,9 @@ html[data-bg-image="on"] body { background: transparent; }
 @media (max-width: 1100px) {
   .layout, .layout.right-hidden { grid-template-columns: 220px 1fr; }
   .layout.right-hidden .rightbar { display: block; } /* narrow: drawer may still open */
+  /* the drawer override above has equal specificity and comes later; non-session pages still own the column */
+  .layout.non-session-page .rightbar,
+  .layout.non-session-page .rightbarbackdrop { display: none; }
   /* Same specificity trap as .rightbarhead above: the minifier hoists this
      past the base `display:none`, so scope it to beat the base rule. */
   .layout .rightbarbackdrop { display: block; }

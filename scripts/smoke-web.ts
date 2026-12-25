@@ -4188,15 +4188,16 @@ console.log("deep render ok: feed rows present");
   {
     // the details panel is session-scoped: it may be open on the session page, but must not keep its column on /schedule
     const rightbar = () => w.document.querySelector("aside.rightbar") as HTMLElement | null;
+    const rightOpen = () => rightbar()?.classList.contains("open") ?? false;
     if (!rightbar()) fail("the right details panel is missing on the session page");
-    if (w.getComputedStyle(rightbar()!).display === "none") {
+    if (!rightOpen()) {
       const detailsBtn = [...w.document.querySelectorAll("button[title]")].find((b) =>
         /toggle details panel/.test(b.getAttribute("title") ?? "")) as HTMLElement | undefined;
       detailsBtn?.click();
-      await waitFor("the details panel to open", () => w.getComputedStyle(rightbar()!).display !== "none", 4_000);
+      await waitFor("the details panel to open", rightOpen, 4_000);
     }
-    if (w.getComputedStyle(rightbar()!).display === "none")
-      fail("precondition: the right details panel must be visible before leaving the session");
+    if (!rightOpen())
+      fail("precondition: the right details panel must be open before leaving the session");
   }
   const schedBtn = [...w.document.querySelectorAll(".sidebar-footer button")].find((b) =>
     /scheduled tasks/i.test(b.getAttribute("title") ?? "")) as HTMLElement | undefined;
