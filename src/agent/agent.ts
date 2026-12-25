@@ -295,7 +295,6 @@ Most session state is not injected into prompts — fetch it with tools instead:
   read_memory(query) is how you actually get one.
 - get_todo() / set_todo(content) → the operator-maintained task list
   (todo.md); check it when picking up work, keep it current as you go.
-- When corrected, add_feedback(rule) so it sticks; review via get_feedback().
 - Log significant choices with record_decision(decision, rationale,
   alternatives?) — compaction forgets reasoning, decisions.md doesn't.
 - list_skills() / load_skill(name) / save_skill(...) → reusable playbooks.
@@ -1184,10 +1183,6 @@ export class Agent {
 
   private get todoFile(): string {
     return path.join(this.opts.sessionDir, "todo.md");
-  }
-
-  private get feedbackFile(): string {
-    return path.join(this.opts.sessionDir, "feedback.md");
   }
 
   private get decisionsFile(): string {
@@ -2883,43 +2878,6 @@ export class Agent {
       }
       await this.setTodo(content, "agent");
       await this.answerMeta(call, "task list replaced (visible to the operator)");
-      return "next";
-    },
-    get_feedback: async (call, _m) => {
-      const fb = await fs.readFile(this.feedbackFile, "utf8").catch(() => "");
-      this.messages.push({
-        role: "tool",
-        tool_call_id: call.id,
-        content: fb.trim() || "(no feedback rules recorded yet)",
-      });
-      return "next";
-    },
-    add_feedback: async (call, _m) => {
-      const a = safeParse(call.function.arguments);
-      const rule = String(a.rule ?? "").trim().slice(0, 500);
-      if (!rule) {
-        this.messages.push({ role: "tool", tool_call_id: call.id, content: "rule required" });
-        return "next";
-      }
-      const existing = await fs.readFile(this.feedbackFile, "utf8").catch(() => "");
-      const lines = existing.split("\n");
-      const idx = lines.findIndex((l) => l.includes(rule.slice(0, 60)));
-      if (idx !== -1 && /^\s*- /.test(lines[idx]!)) {
-        const current = lines[idx] ?? "";
-        const m = current.match(/\[x(\d+)\]/);
-        const count = m ? Number(m[1]) + 1 : 2;
-        lines[idx] = current.replace(/\[x\d+\]\s*/, "").replace(/- /, `- [x${count}] `);
-        await fs.writeFile(this.feedbackFile, lines.join("\n"), "utf8");
-        this.messages.push({
-          role: "tool",
-          tool_call_id: call.id,
-          content: `rule already existed — count raised to ${count}. Repeated violations will be enforced more strictly.`,
-        });
-      } else {
-        const entry = `\n- [x1] ${rule}`;
-        await fs.writeFile(this.feedbackFile, existing + (existing ? "\n" : "") + "# Feedback rules\n" + entry, "utf8");
-        this.messages.push({ role: "tool", tool_call_id: call.id, content: "feedback rule recorded — follow it from now on" });
-      }
       return "next";
     },
     record_decision: async (call, _m) => {
@@ -4854,7 +4812,9 @@ async function rebuildMessagesFrom(list: TeapotEvent[], imagesDir: string): Prom
   const META_TOOLS = new Set([
     "finish", "report_progress", "set_goal", "get_goal",
     "read_memory", "set_memory", "add_memory", "forget_memory", "list_skills", "get_todo", "set_todo",
-    "get_feedback", "add_feedback", "record_decision", "get_decisions",
+    "record_decision", "get_decisions",
+    // removed meta tools still present in old logs; keep them out of openCalls on replay
+    "get_feedback", "add_feedback",
   ]);
   const openCalls = new Map<string, string>();
   const assistantCalls = new Map<string, { function: { name: string; arguments: string } }>();

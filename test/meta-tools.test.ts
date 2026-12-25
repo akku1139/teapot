@@ -50,8 +50,6 @@ function argsFor(name: string): Record<string, unknown> {
       return { text: "g" };
     case "set_todo":
       return { content: "- [ ] a" };
-    case "add_feedback":
-      return { rule: "be brief" };
     case "record_decision":
       return { decision: "d", rationale: "r" };
     case "set_memory":

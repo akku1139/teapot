@@ -1110,9 +1110,6 @@ Rules that came out of it:
 - **A wrong guess about the OPERATOR'S setup is expensive.** Before touching
   anything that listens on a port or holds state, read what is already running
   (`ss -ltnp`) and treat an unknown listener as theirs until proven otherwise.
-- When the operator corrects you, `add_feedback` the rule. Two from this session:
-  never treat npm's messages as a conflict to work around (E409 = already
-  accepted), and never kill a process you have not proven you started.
 
 ## Editing many files at once
 
