@@ -74,7 +74,7 @@ import "@xterm/xterm/css/xterm.css";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { clampPaneIndex, indexAfterAppend, paneIndexAfterClose, rightPaneSeed } from "./lib/term-tabs";
-import { pickAfterArchive } from "./lib/archive-target";
+import { archiveClosesOpenSession } from "./lib/archive-target";
 import { shouldSendOnKey, shouldRestoreAfterSend } from "./lib/composer-keys";
 import { IconBtn, Modal } from "./components/chrome";
 import { ThinkingTimer } from "./components/code";
@@ -4378,13 +4378,10 @@ function mergeAgentSnapshots(prev: Agent[], next: Agent[]): Agent[] {
     setAgents(prev.filter((a) => !doomed.has(a.id)));
     void refreshSessionIndex(true);
     const cur = selected();
-    if (cur && !doomed.has(cur)) return;
-    const next = pickAfterArchive(prev, doomed);
-    if (next) select(next.id);
-    else {
-      setSelected(null);
-      clearTimelineState();
-    }
+    if (!archiveClosesOpenSession(cur, doomed)) return;
+    setSelected(null);
+    clearTimelineState();
+    openDashboard();
   };
 
   const stopChildren = async () => {
