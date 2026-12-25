@@ -2579,6 +2579,18 @@ export class Agent {
       }
     }
     this.lastTurnEndedAt = Date.now();
+    if (this.compactRequested && !this.stopRequested && !this.awaitingUser) {
+      this.compactRequested = false;
+      try {
+        await this.maybeCompact(true);
+      } catch (err) {
+        await this.log
+          .append("error", this.currentSession, this.currentBranch, {
+            message: `queued compaction failed: ${(err as Error).message ?? String(err)}`,
+          })
+          .catch(() => {});
+      }
+    }
     if (!this.stopRequested && !this.awaitingUser) this.setStatus("idle", "round complete");
   }
   private async llmCall(
