@@ -163,6 +163,34 @@ export const META_TOOLS = [
       },
   },
   {
+    name: "get_feedback",
+    spec: {
+        type: "function" as const,
+        function: {
+          name: "get_feedback",
+          description:
+            "Read the operator's feedback rules (corrections they've given you, with repetition counts). Check after being corrected.",
+          parameters: { type: "object", properties: {} },
+        },
+      },
+  },
+  {
+    name: "add_feedback",
+    spec: {
+        type: "function" as const,
+        function: {
+          name: "add_feedback",
+          description:
+            "Record a correction as a durable rule (or raise an existing rule's count). Call whenever the operator corrects your behavior so the same mistake isn't repeated.",
+          parameters: {
+            type: "object",
+            properties: { rule: { type: "string", description: "the rule in one imperative sentence" } },
+            required: ["rule"],
+          },
+        },
+      },
+  },
+  {
     name: "get_todo",
     spec: {
         type: "function" as const,
