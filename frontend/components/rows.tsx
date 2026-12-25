@@ -1008,9 +1008,6 @@ export function SwitchContent(props: { e: Ev; prev?: Ev | undefined; res?: (() =
         <div class={"embed question" + (answered() ? " answered" : "")}>
           {}
           <div class="qhead">❓️ <span class="content inline-md" innerHTML={renderMarkdownCached(String(e.data?.question ?? ""))} /></div>
-          <Show when={answered()}>
-            <div class="meta answerdone">✓ answered — continuing below</div>
-          </Show>
           <Show when={opts.length > 0}>
             <div class="qopts">
               <For each={opts}>
