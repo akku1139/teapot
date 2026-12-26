@@ -967,7 +967,7 @@ const MAX_WS_CLIENTS = 64;
     const name = String(body?.name ?? "").trim();
     if (!name) return c.json({ error: "name required" }, 400);
     const promptId = a.enqueuePrompt(
-      `[harness] Force-load and follow the skill "${name}" now: call load_skill("${name}") and execute its playbook for the current task.`,
+      `[harness] Force-load and follow the skill "${name}" now: use the skill namespace's load action (skill/load via search_tools/run_tool) and execute its playbook for the current task.`,
       "harness",
     );
     if (a.status !== "running") a.start("skill");

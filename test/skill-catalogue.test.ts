@@ -85,10 +85,10 @@ test("the catalogue tells the model how to load one (#31)", async () => {
     const roots = [seedSkill(ws, "release-notes", "Write release notes from git log.")];
     const [first] = await promptsOverTurns(ws, sd, roots, 1);
     assert.ok(
-      first!.includes("load_skill(name, instructions)"),
-      "the catalogue must point at the loader, not just list names (#31)",
+      first!.includes("skill/load"),
+      "the catalogue must point at the namespace loader, not just list names (#31)",
     );
-    assert.ok(first!.includes("list_skills()"), "the detail tool stays discoverable (#31)");
+    assert.ok(first!.includes("skill namespace's list"), "the detail tool stays discoverable (#31)");
   });
 });
 

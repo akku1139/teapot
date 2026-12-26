@@ -344,11 +344,20 @@ test("load_skill without instructions is unchanged (#25)", async () => {
   });
 });
 
-test("load_skill advertises the instructions parameter (#25)", () => {
-  // the model can only use it if the schema says so
-  const spec = toolSpecs().find((t) => t.function.name === "load_skill");
-  assert.ok(spec, "load_skill spec missing");
-  const props = spec!.function.parameters.properties as Record<string, unknown>;
+test("skill/load advertises the instructions parameter while load_skill stays hidden (#25)", async () => {
+  assert.equal(
+    toolSpecs().some((t) => t.function.name === "load_skill"),
+    false,
+    "the legacy name must not be advertised",
+  );
+  const { SKILL_NAMESPACE } = await import("../src/agent/skill-tools.ts");
+  const spec = SKILL_NAMESPACE.tools.find((t) => t.name === "load");
+  assert.ok(spec, "skill/load spec missing");
+  const params = spec!.inputSchema as {
+    properties?: Record<string, unknown>;
+    required?: string[];
+  };
+  const props = params.properties ?? {};
   assert.ok("instructions" in props, "the schema must expose `instructions` (#25)");
-  assert.deepEqual(spec!.function.parameters.required, ["name"], "only `name` stays required (#25)");
+  assert.deepEqual(params.required, ["name"], "only `name` stays required (#25)");
 });

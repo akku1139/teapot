@@ -2,21 +2,15 @@ import { spawn } from "node:child_process";
 import { existsSync, promises as fs, mkdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import {
-  discoverSkills,
-  isValidSkillName,
-  readSkillFile,
-  saveSkill,
-  SKILL_FILE,
-  type SkillDef,
-} from "./skills.ts";
+import { discoverSkills, type SkillDef } from "./skills.ts";
 import { isReasoningEffort } from "../model-meta.ts";
 import { killTree, describeKill } from "./kill.ts";
 
 import { editorConfigFor } from "./editorconfig.ts";
 import { mcp, MCP_PREFIX, flattenToolName } from "./mcp-registry.ts";
 import { createCatalog, SEARCH_TOOL, RUN_TOOL, type Catalog } from "./tool-catalog.ts";
-import { BUILTIN_NAMESPACES, SCHEDULE_NAMESPACE_ID, runScheduleTool } from "../scheduler/schedule-tools.ts";
+import { BUILTIN_NAMESPACES, runBuiltinTool } from "./builtin-namespaces.ts";
+import { runSkillTool } from "./skill-tools.ts";
 import type { ScheduleToolBridge } from "../scheduler/tool-bridge.ts";
 
 /**
@@ -2493,36 +2487,7 @@ export const TOOLS: ToolDef[] = [
       required: ["name"],
     },
     async run(args, ctx) {
-      const roots = ctx.skillRoots ?? [];
-      const skills = await discoverSkills(roots);
-      const def = skills.find((s) => s.name === str(args.name));
-      if (!def) {
-        return {
-          ok: false,
-          result: `unknown skill: ${str(args.name)}. Available: ${skills.map((s) => s.name).join(", ") || "(none)"}`,
-        };
-      }
-      let result = await readSkillFile(def);
-      if (def.files.length) {
-        const dirAbs = path.dirname(def.filePath);
-        const rootDir = roots
-          .map((r) => r.dir)
-          .find((d) => def.filePath.startsWith(d + path.sep));
-        const listed = def.files.map((f) => {
-          const abs = path.join(dirAbs, f);
-          return rootDir ? path.relative(ctx.cwd, abs) || f : abs;
-        });
-        result +=
-          `\n\n--- Files bundled with this skill:\n` +
-          listed.map((f) => `- ${f}`).join("\n") +
-          `\nRun scripts with bash (chmod +x first if needed).`;
-      }
-      const instructions = str(args.instructions).trim();
-      if (instructions)
-        result +=
-          `\n\n--- Instructions for this task (from the same call):\n${instructions}\n` +
-          "Apply the playbook above to these instructions now, in this turn.";
-      return { ok: true, result };
+      return runSkillTool("load", args, ctx);
     },
   },
   {
@@ -2554,46 +2519,7 @@ export const TOOLS: ToolDef[] = [
       required: ["name", "description", "content"],
     },
     async run(args, ctx) {
-      const roots = ctx.skillRoots ?? [];
-      if (roots.length === 0) return { ok: false, result: "no skill roots configured" };
-      const name = str(args.name);
-      if (!isValidSkillName(name))
-        return { ok: false, result: "invalid skill name (use kebab-case: [a-z0-9.-], max 64 chars)" };
-      const description = str(args.description).slice(0, 200);
-      if (!description) return { ok: false, result: "description required" };
-      const content = str(args.content);
-      if (!content.trim()) return { ok: false, result: "content required" };
-      const globalRoot = roots.find((r) => r.source === "global") ?? roots[0];
-      if (!globalRoot) return { ok: false, result: "no writable skill root" };
-      const filePath = await saveSkill(globalRoot.dir, name, description, content.slice(0, 64_000));
-      let note = "";
-      for (const r of roots) {
-        if (r === globalRoot || r.source === "bundled") continue;
-        if (r.source !== "global" && roots.indexOf(r) < roots.indexOf(globalRoot)) {
-          try {
-            await fs.access(path.join(r.dir, name, SKILL_FILE));
-            note = ` (note: a workspace skill with the same name "${name}" takes precedence at load time)`;
-          } catch {  }
-        }
-      }
-
-      const written: string[] = [];
-      const rawFiles = Array.isArray(args.files) ? args.files : [];
-      for (const f of rawFiles.slice(0, 10)) {
-        const fname = str((f as Record<string, unknown>)?.name);
-        const fcontent = str((f as Record<string, unknown>)?.content);
-        if (!fcontent.trim()) continue;
-        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(fname) || fname === SKILL_FILE) continue;
-        const abs = path.join(path.dirname(filePath), fname);
-        await fs.writeFile(abs, fcontent, "utf8");
-        if (/\.(sh|py|js|mjs)$/.test(fname)) await fs.chmod(abs, 0o755);
-        written.push(fname);
-      }
-      const extra = written.length ? `\nbundled files: ${written.join(", ")}` : "";
-      return {
-        ok: true,
-        result: `saved skill "${name}" globally to ${filePath}${extra}${note} (listed from next turn; overwrite-safe)`,
-      };
+      return runSkillTool("save", args, ctx);
     },
   },
 ];
@@ -2681,12 +2607,13 @@ export async function currentSkills(ctx: ToolContext): Promise<SkillDef[]> {
 }
 
 export function toolSpecs(): ToolSpecLike[] {
-  return TOOLS.map((t) => ({
+  return TOOLS.filter((t) => !HIDDEN_SPEC_TOOLS.has(t.name)).map((t) => ({
     type: "function" as const,
     function: { name: t.name, description: t.description, parameters: t.parameters },
   }));
 }
 type ToolSpecLike = { type: "function"; function: { name: string; description: string; parameters: Record<string, unknown> } };
+const HIDDEN_SPEC_TOOLS = new Set(["load_skill", "save_skill"]);
 
 const MUTATING_TOOLS = new Set(["write_file", "edit_file", "apply_patch", "bash"]);
 
@@ -2889,7 +2816,7 @@ function catalogFor(ctx: ToolContext): Catalog {
         tools: st.tools ?? [],
       })),
       // the built-ins are already in the request, so the catalog must know how much room is left
-    { builtInCount: TOOLS.length, namespaces: BUILTIN_NAMESPACES },
+    { builtInCount: toolSpecs().length, namespaces: BUILTIN_NAMESPACES },
   );
   catalogs.set(ctx, { version, catalog: c });
   return c;
@@ -3024,14 +2951,8 @@ export async function executeTool(name: string, rawArgs: string, ctx: ToolContex
       ? (args.arguments as Record<string, unknown>)
       : {};
     if (entry.builtin) {
-      if (entry.serverId === SCHEDULE_NAMESPACE_ID) {
-        const r = await runScheduleTool(entry.name, callArgs, ctx.scheduleTools, {
-          ...(ctx.agentId ? { agentId: ctx.agentId } : {}),
-          ...(ctx.readOnly ? { readOnly: true } : {}),
-        });
-        return { ok: r.ok, result: r.result };
-      }
-      return { ok: false, result: `built-in namespace tool is not wired: ${entry.server}/${entry.name}` };
+      const r = await runBuiltinTool(entry.serverId, entry.name, callArgs, ctx);
+      return { ok: r.ok, result: r.result };
     }
     const r = await mcp.call(flattenToolName(entry.serverId, entry.name), callArgs);
     if (!r) return { ok: false, result: `unknown tool: ${entry.name}` };

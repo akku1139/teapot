@@ -93,8 +93,6 @@ export const SCHEDULE_NAMESPACE: BuiltinNamespace = {
   ],
 };
 
-export const BUILTIN_NAMESPACES: readonly BuiltinNamespace[] = [SCHEDULE_NAMESPACE];
-
 const MUTATING = new Set(["create", "update", "remove", "run"]);
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");

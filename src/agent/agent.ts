@@ -5,7 +5,7 @@ import { storeImage, resolveImages } from "../log/image-store.ts";
 import { chatStream, type ChatFn, type ChatMessage, type LlmConfig } from "./llm.ts";
 import { auditPrompt, parseAuditVerdict } from "./goal-audit.ts";
 import { createCatalog } from "./tool-catalog.ts";
-import { BUILTIN_NAMESPACES } from "../scheduler/schedule-tools.ts";
+import { BUILTIN_NAMESPACES } from "./builtin-namespaces.ts";
 import type { ScheduleToolBridge } from "../scheduler/tool-bridge.ts";
 import { resetToolCatalog, executeTool, toolSpecs, currentSkills, safeJoin, isContextOverflow, isRequestNodeLimit, hasRunningBgShellsFor, killBgShells, runningBgShellCount, listBgShells, clipLines, type SubAgentHooks, type ToolContext } from "./tools.ts";
 import { effortChoosable } from "./llm.ts";
@@ -275,8 +275,8 @@ const NON_WORK_TOOLS = new Set([
 const SYSTEM_TEMPLATE = `You are a coding agent working autonomously inside a workspace.
 
 Start any session with three cheap calls, in this order: get_goal() (what am I
-actually doing), get_todo() (what the operator is tracking), list_skills() (what
-playbooks already exist). They cost about a line each and decide what to do next;
+actually doing), get_todo() (what the operator is tracking), and the skill
+namespace's list (what playbooks already exist). They cost about a line each and decide what to do next;
 skipping them is how work already done gets done again.
 
 Most session state is not injected into prompts — fetch it with tools instead:
@@ -301,7 +301,7 @@ Most session state is not injected into prompts — fetch it with tools instead:
 - When corrected, add_feedback(rule) so it sticks; review via get_feedback().
 - Log significant choices with record_decision(decision, rationale,
   alternatives?) — compaction forgets reasoning, decisions.md doesn't.
-- list_skills() / load_skill(name) / save_skill(...) → reusable playbooks.
+- the skill namespace: list / load / save (via search_tools/run_tool) → reusable playbooks.
 
 ## Rules
 - Project instructions from AGENTS.md (workspace root) are EMBEDDED **in full**
@@ -336,8 +336,8 @@ Most session state is not injected into prompts — fetch it with tools instead:
   on the condition is fine, a sleep that always burns the same wall-clock is not.
 - When a loaded skill matches your task, follow its playbook.
 - Turn proven procedures into skills: once something non-trivial worked well,
-  save_skill(name, description, content, files=[{name, content}]) so future
-  sessions can load_skill them — helper scripts go through files and are made
+  save via the skill namespace (name, description, content, files=[{name, content}]) so future
+  sessions can load them — helper scripts go through files and are made
   executable automatically.
 - LEAD with the answer or the action: no preamble ("Great question", "Let me…",
   "I'll now…") and no closing pleasantries ("Hope this helps", "let me know if…").
@@ -2633,7 +2633,7 @@ export class Agent {
   }
 
   private metaHandlers: Record<
-    MetaToolName,
+    MetaToolName | "list_skills",
     (call: { id: string; function: { name: string; arguments: string } }, m: ChatMessage) => Promise<"next" | "end">
   > = {
     finish: async (call, m) => {
@@ -3024,7 +3024,7 @@ export class Agent {
       await this.refreshSkills();
       const list = this.skillsCache.length
         ? this.skillsCache.map((s) => `- ${s.name}: ${s.description || "(no description)"}`).join("\n")
-        : "(no skills yet — create one with save_skill)";
+        : "(no skills yet — create one with the skill namespace's save action)";
       await this.answerMeta(call, list);
       return "next";
     },
@@ -3580,9 +3580,9 @@ export class Agent {
     if (this.skillCatalogue) {
       sys +=
         `\n\n## Skills available in this workspace\n${this.skillCatalogue}\n` +
-        `Load one with load_skill(name, instructions) when its description matches your task — ` +
+        `Load one through the skill namespace (skill/load, name + instructions) when its description matches your task — ` +
         `pass what you want done so the instructions arrive with the playbook. ` +
-        `list_skills() shows the full detail.`;
+        `The skill namespace's list shows the full detail.`;
     }
     if (this.memoryDigest) {
       sys +=

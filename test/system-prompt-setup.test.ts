@@ -129,7 +129,7 @@ test("the skills catalogue is present and names each skill (#64)", async () => {
     const p = await promptFor(f, false);
     assert.match(p, /## Skills available in this workspace/, "the catalogue must be present (#64)");
     assert.match(p, /my-skill/, "naming the skill (#64)");
-    assert.match(p, /load_skill/, "and how to load it (#64)");
+    assert.match(p, /skill\/load|skill namespace/, "and how to load it (#64)");
   } finally {
     await f.cleanup();
   }
@@ -365,4 +365,3 @@ test("the workspace snapshot and skills stay FROZEN across the reload (#64)", as
     await f.cleanup();
   }
 });
-

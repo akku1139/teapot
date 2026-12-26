@@ -1625,7 +1625,7 @@ export function ConfigModal(props: {
             fallback={
               <div class="muted">
                 {props.hasSelection
-                  ? "this session has no skills yet — the agent saves them with save_skill once a procedure proves itself"
+                  ? "this session has no skills yet — the agent saves them through the skill namespace once a procedure proves itself"
                   : "select a session to see the skills available to it"}
               </div>
             }

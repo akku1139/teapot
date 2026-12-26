@@ -315,18 +315,6 @@ export const META_TOOLS = [
         },
       },
   },
-  {
-    name: "list_skills",
-    spec: {
-        type: "function" as const,
-        function: {
-          name: "list_skills",
-          description:
-            "List available skills (name + description). Call before load_skill or to avoid duplicating an existing skill.",
-          parameters: { type: "object", properties: {} },
-        },
-      },
-  },
 ] as const satisfies readonly MetaTool[];
 
 export type MetaToolName = (typeof META_TOOLS)[number]["name"];
