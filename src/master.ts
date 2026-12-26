@@ -25,6 +25,7 @@ import { expandTilde } from "./home.ts";
 import { fileURLToPath } from "node:url";
 import { Agent, type SessionActivity } from "./agent/agent.ts";
 import { matches, type Schedule } from "./scheduler/cron.ts";
+import { watchWorkspacePresence } from "./server/workspace-watch.ts";
 const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
 const record = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -390,6 +391,7 @@ export function sanitizeAgentId(id: string): string {
 
 export class Master {
   readonly agents = new Map<string, Agent>();
+  private workspaceWatchReleases = new Map<string, () => void>();
   readonly unavailableAgents = new Map<string, string>();
   plugins: LoadedPlugin[] = [];
 
@@ -1010,12 +1012,24 @@ export class Master {
      * skillsだけ / セッションディレクトリはセッションがロードされるまで開かない".
      */
     this.agents.set(ac.id, agent);
+    this.workspaceWatchReleases.get(ac.id)?.();
+    this.workspaceWatchReleases.set(
+      ac.id,
+      watchWorkspacePresence(agent.workspace, (exists) => agent.refreshWorkspacePresence(exists)),
+    );
     if (opts.persist) {
       this.config.agents.push(ac);
       this.saveConfig();
     }
     this.recordSession(ac, path.basename(sessionDir));
     return agent;
+  }
+
+  private unwatchWorkspace(id: string): void {
+    const release = this.workspaceWatchReleases.get(id);
+    if (!release) return;
+    release();
+    this.workspaceWatchReleases.delete(id);
   }
 
   private recordSession(ac: AgentConfig, sessionId: string): void {
@@ -1661,6 +1675,7 @@ if (active().length === 0) wake();
   async removeAgent(id: string): Promise<void> {
     const agent = this.agents.get(id);
     if (!agent) throw new Error(`no such agent: ${id}`);
+    this.unwatchWorkspace(id);
     this.agents.delete(id);
     await agent.dispose();
     this.config.agents = this.config.agents.filter((a) => a.id !== id);
@@ -1696,6 +1711,7 @@ if (active().length === 0) wake();
     for (const one of ids) {
       const live = this.agents.get(one);
       if (live) {
+        this.unwatchWorkspace(one);
         this.agents.delete(one);
         await live.dispose();
       }
@@ -1769,6 +1785,7 @@ if (active().length === 0) wake();
     if (!ac) throw new Error(`no such agent: ${id}`);
     const live = this.agents.get(id);
     if (live) {
+      this.unwatchWorkspace(id);
       this.agents.delete(id);
       await live.dispose();
     }
@@ -2130,6 +2147,7 @@ if (active().length === 0) wake();
     const stopPromises = ids.map(async (id) => {
       const a = this.agents.get(id);
       if (!a) return;
+      this.unwatchWorkspace(id);
       try {
         await a.dispose();
       } catch (err) {

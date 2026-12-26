@@ -1,4 +1,4 @@
-import { watch, type FSWatcher } from "node:fs";
+import { promises as fs, statSync, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
 
 /**
@@ -48,6 +48,7 @@ export function watchWorkspace(root: string, onChange: (changedPath: string) => 
     let watcher: FSWatcher;
     try {
       watcher = watch(key, { recursive: true });
+      watcher.unref?.();
     } catch {
       // no recursive watch here (Windows): report a no-op release rather than throwing at the caller
       return () => {};
@@ -95,4 +96,134 @@ export function watchWorkspace(root: string, onChange: (changedPath: string) => 
 /** How many workspaces are watched right now (a test asserts the refcount closes it). */
 export function watchedWorkspaces(): string[] {
   return [...watching.keys()];
+}
+
+interface PresenceEntry {
+  root: string;
+  clients: Set<(exists: boolean) => void>;
+  watcher: FSWatcher | undefined;
+  watchedDir: string | undefined;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  lastExists: boolean | undefined;
+}
+
+const presenceWatching = new Map<string, PresenceEntry>();
+
+function nearestExistingDir(dir: string): string | undefined {
+  let cur = path.resolve(dir);
+  for (;;) {
+    try {
+      if (statSync(cur).isDirectory()) return cur;
+    } catch {
+    }
+    const parent = path.dirname(cur);
+    if (parent === cur) return undefined;
+    cur = parent;
+  }
+}
+
+function closePresenceWatcher(entry: PresenceEntry): void {
+  if (entry.timer) clearTimeout(entry.timer);
+  entry.timer = undefined;
+  try {
+    entry.watcher?.close();
+  } catch {
+  }
+  entry.watcher = undefined;
+  entry.watchedDir = undefined;
+}
+
+async function checkPresence(entry: PresenceEntry): Promise<void> {
+  const exists = await fs
+    .stat(entry.root)
+    .then((st) => st.isDirectory())
+    .catch(() => false);
+  if (exists !== entry.lastExists) {
+    entry.lastExists = exists;
+    for (const notify of entry.clients) {
+      try {
+        notify(exists);
+      } catch {
+      }
+    }
+  }
+  const want =
+    nearestExistingDir(path.dirname(entry.root)) ?? nearestExistingDir(entry.root);
+  if (want && want !== entry.watchedDir) {
+    closePresenceWatcher(entry);
+    armPresenceWatcher(entry);
+  }
+}
+
+function schedulePresenceCheck(entry: PresenceEntry): void {
+  if (entry.timer) clearTimeout(entry.timer);
+  entry.timer = setTimeout(() => {
+    entry.timer = undefined;
+    void checkPresence(entry);
+  }, DEBOUNCE_MS);
+  entry.timer.unref?.();
+}
+
+function armPresenceWatcher(entry: PresenceEntry): void {
+  const watchDir =
+    nearestExistingDir(path.dirname(entry.root)) ?? nearestExistingDir(entry.root);
+  if (!watchDir) return;
+  try {
+    const watcher = watch(watchDir, { recursive: false });
+    watcher.unref?.();
+    entry.watcher = watcher;
+    entry.watchedDir = watchDir;
+    watcher.on("change", () => schedulePresenceCheck(entry));
+    watcher.on("error", () => {
+      closePresenceWatcher(entry);
+      schedulePresenceCheck(entry);
+    });
+  } catch {
+  }
+}
+
+/**
+ * Watch whether a workspace path exists. Unlike watchWorkspace, a missing workspace must still
+ * notify when its directory is recreated, so this watches the nearest existing parent
+ * non-recursively and reports only existence transitions.
+ */
+export function watchWorkspacePresence(
+  root: string,
+  onChange: (exists: boolean) => void,
+): () => void {
+  const key = path.resolve(root);
+  let entry = presenceWatching.get(key);
+  if (!entry) {
+    entry = {
+      root: key,
+      clients: new Set(),
+      watcher: undefined,
+      watchedDir: undefined,
+      timer: undefined,
+      lastExists: undefined,
+    };
+    armPresenceWatcher(entry);
+    presenceWatching.set(key, entry);
+  }
+  entry.clients.add(onChange);
+  if (entry.lastExists !== undefined) {
+    try {
+      onChange(entry.lastExists);
+    } catch {
+    }
+  } else {
+    void checkPresence(entry);
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const current = presenceWatching.get(key);
+    if (!current) return;
+    current.clients.delete(onChange);
+    if (current.clients.size === 0) {
+      closePresenceWatcher(current);
+      presenceWatching.delete(key);
+    }
+  };
 }

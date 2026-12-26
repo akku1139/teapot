@@ -834,9 +834,14 @@ export class Agent {
   }
 
   get isGhost(): boolean {
-    const exists = existsSync(this.workspace);
-    if (exists) this.workspaceMissing = false;
     return this.workspaceMissing;
+  }
+
+  refreshWorkspacePresence(exists: boolean): void {
+    const missing = !exists;
+    if (missing === this.workspaceMissing) return;
+    this.workspaceMissing = missing;
+    bus.emit("update", { kind: "agent-update", agentId: this.opts.id } satisfies BusEvent);
   }
 
   private async ensureWorkspace(): Promise<void> {
@@ -1018,17 +1023,10 @@ export class Agent {
      * waiting — which is the right trade for a boot that touches only config.json and skills.
      */
     /**
-     * The WORKSPACE existence check belongs here, at boot — it is not a session-directory read.
-     *
-     * It was swept into the deferred bundle with goal/todo, which silently disabled the ghost marker:
-     * `isGhost` only ever CLEARS `workspaceMissing` (see the getter), so if nothing computes it at boot
-     * an agent whose workspace is gone never reports as a ghost. Reported as "ghostが効かなくなった".
-     *
-     * `existsSync` rather than `fs.stat`: MEASURED, 445 async stats cost ~1s of promise overhead for a
-     * single syscall each, while this check is a stat of a path FROM config.json — no session directory
-     * is opened, so it does not break the boot rule.
+     * The workspace existence check belongs here, at boot — it is not a session-directory read.
+     * The workspace-presence watcher pushes later snapshots when the directory appears or disappears.
      */
-    this.workspaceMissing = !existsSync(this.workspace);
+    this.workspaceMissing = await fs.stat(this.workspace).then(() => false).catch(() => true);
     if (!this.opts.deferSessionReads) await this.loadSessionState();
     if (this.opts.restoreSession) {
       this.status = "stopped";
